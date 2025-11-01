@@ -1,4 +1,3 @@
-
 """
 ALNS算法运行模块
 """
@@ -14,7 +13,8 @@ from initial_solution import InitialSolutionGenerator
 
 
 def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
-             use_kmeans_init=True, n_clusters_stage1=None, n_clusters_stage2=None):
+             use_kmeans_dbscan_init=True, n_clusters_stage1=None,
+             dbscan_eps=None, dbscan_min_samples=2):
     """
     运行ALNS算法
 
@@ -24,10 +24,11 @@ def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
         repair_ops: 修复算子列表
         seed: 随机种子
         num_iterations: 迭代次数
-        use_kmeans_init: 是否使用K-means++初始解
+        use_kmeans_dbscan_init: 是否使用K-means++/DBSCAN初始解
         n_clusters_stage1: 第一阶段聚类数量
-        n_clusters_stage2: 第二阶段聚类数量
-    
+        dbscan_eps: DBSCAN邻域半径
+        dbscan_min_samples: DBSCAN最小样本数
+
     返回:
         result: ALNS优化结果
         initial_solution: 初始解
@@ -44,14 +45,15 @@ def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
 
     # 初始解 - 计时
     init_start = time.time()
-    
-    if use_kmeans_init:
-        print("使用两阶段K-means++聚类算法生成初始解...")
+
+    if use_kmeans_dbscan_init:
+        print("使用两阶段聚类算法生成初始解 (K-means++ + DBSCAN)...")
         initial_solution, cluster_info = InitialSolutionGenerator.create(
-            strategy='kmeans',
+            strategy='kmeans_dbscan',
             data=data,
             n_clusters_stage1=n_clusters_stage1,
-            n_clusters_stage2=n_clusters_stage2,
+            dbscan_eps=dbscan_eps,
+            dbscan_min_samples=dbscan_min_samples,
             seed=seed
         )
     else:
@@ -60,7 +62,7 @@ def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
             strategy='nearest_neighbor',
             data=data
         )
-    
+
     init_time = time.time() - init_start
 
     print(f"初始解生成完成，耗时: {init_time:.4f}秒")

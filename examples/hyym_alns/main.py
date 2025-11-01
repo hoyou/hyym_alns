@@ -63,12 +63,14 @@ def main():
 
     # 4. 运行ALNS
     print("\n" + "=" * 60)
-    init_method = "K-means++聚类" if USE_KMEANS_INIT else "传统最近邻"
+    init_method = "K-means++/DBSCAN聚类" if USE_KMEANS_DBSCAN_INIT else "传统最近邻"
     print(f"开始运行ALNS算法 (迭代次数: {NUM_ITERATIONS}, 初始解方法: {init_method})")
-    if USE_KMEANS_INIT:
+    if USE_KMEANS_DBSCAN_INIT:
         stage1_info = f"{N_CLUSTERS_STAGE1}" if N_CLUSTERS_STAGE1 else "自动"
-        stage2_info = f"{N_CLUSTERS_STAGE2}" if N_CLUSTERS_STAGE2 else "自动"
-        print(f"聚类配置: 第一阶段={stage1_info}, 第二阶段={stage2_info}")
+        dbscan_info = f"eps={DBSCAN_EPS}" if DBSCAN_EPS else "自动"
+        print(f"聚类配置:")
+        print(f"  第一阶段(K-means++): {stage1_info}")
+        print(f"  第二阶段(DBSCAN): {dbscan_info}, min_samples={DBSCAN_MIN_SAMPLES}")
     sys.stdout.flush()
 
     alns_start = time.time()
@@ -78,9 +80,10 @@ def main():
         repair_operators,
         SEED,
         NUM_ITERATIONS,
-        use_kmeans_init=USE_KMEANS_INIT,
+        use_kmeans_dbscan_init=USE_KMEANS_DBSCAN_INIT,
         n_clusters_stage1=N_CLUSTERS_STAGE1,
-        n_clusters_stage2=N_CLUSTERS_STAGE2
+        dbscan_eps=DBSCAN_EPS,
+        dbscan_min_samples=DBSCAN_MIN_SAMPLES
     )
     alns_time = time.time() - alns_start
 
@@ -116,14 +119,14 @@ def main():
     sys.stdout.flush()
     viz_start = time.time()
 
-    # 6.1 绘制聚类结果(如果使用K-means)
-    if USE_KMEANS_INIT and cluster_info:
+    # 6.1 绘制聚类结果(如果使用聚类)
+    if USE_KMEANS_DBSCAN_INIT and cluster_info:
         cluster_path = f"{OUTPUT_DIR}/clustering_visualization.png"
         plot_clustering(data, cluster_info, save_path=cluster_path, show=False)
 
     # 6.2 绘制初始解
     if PLOT_INITIAL_SOLUTION:
-        init_title = f"Initial solution ({'K-means++ Clustering' if USE_KMEANS_INIT else 'Nearest Neighbor'})"
+        init_title = f"Initial solution ({'K-means++/DBSCAN' if USE_KMEANS_DBSCAN_INIT else 'Nearest Neighbor'})"
         plot_solution(initial_solution, data, init_title,
                       save_path=SAVE_INITIAL_SOLUTION_PATH, show=False)
 
