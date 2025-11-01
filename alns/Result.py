@@ -166,5 +166,5 @@ class Result:
                 ax.text(x, y, str(label), ha="center", va="center")
 
         ax.set_title(title)
-        ax.set_xlabel("Iterations where operator resulted in this outcome (#)")
+        ax.set_xlabel("Iterations where operators resulted in this outcome (#)")
         ax.set_ylabel("Operator")

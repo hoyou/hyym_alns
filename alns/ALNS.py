@@ -57,7 +57,7 @@ class ALNS:
     ----------
     rng
         Optional random number generator (RNG). When passed, this generator
-        is used for operator selection and general computations requiring
+        is used for operators selection and general computations requiring
         random numbers. It is also passed to the destroy and repair operators,
         as a second argument.
 
@@ -85,7 +85,7 @@ class ALNS:
         Returns
         -------
         list
-            A list of (name, operator) tuples. Their order is the same as the
+            A list of (name, operators) tuples. Their order is the same as the
             one in which they were passed to the ALNS instance.
         """
         return list(self._d_ops.items())
@@ -98,7 +98,7 @@ class ALNS:
         Returns
         -------
         list
-            A list of (name, operator) tuples. Their order is the same as the
+            A list of (name, operators) tuples. Their order is the same as the
             one in which they were passed to the ALNS instance.
         """
         return list(self._r_ops.items())
@@ -107,45 +107,45 @@ class ALNS:
         self, op: _OperatorType, name: Optional[str] = None
     ):
         """
-        Adds a destroy operator to the heuristic instance.
+        Adds a destroy operators to the heuristic instance.
 
         .. warning::
 
-            A destroy operator will receive the current solution state
+            A destroy operators will receive the current solution state
             maintained by the ALNS instance, not a copy. Make sure to modify
-            a **copy** of this state in the destroy operator, created using,
+            a **copy** of this state in the destroy operators, created using,
             for example, :func:`copy.copy` or :func:`copy.deepcopy`.
 
         Parameters
         ----------
         op
-            An operator that, when applied to the current state, returns a new
+            An operators that, when applied to the current state, returns a new
             state reflecting its implemented destroy action. Its second
             argument is the RNG passed to the ALNS instance.
         name
-            Optional name argument, naming the operator. When not passed, the
+            Optional name argument, naming the operators. When not passed, the
             function name is used instead.
         """
-        logger.debug(f"Adding destroy operator {op.__name__}.")
+        logger.debug(f"Adding destroy operators {op.__name__}.")
         self._d_ops[op.__name__ if name is None else name] = op
 
     def add_repair_operator(
         self, op: _OperatorType, name: Optional[str] = None
     ):
         """
-        Adds a repair operator to the heuristic instance.
+        Adds a repair operators to the heuristic instance.
 
         Parameters
         ----------
         op
-            An operator that, when applied to the destroyed state, returns a
+            An operators that, when applied to the destroyed state, returns a
             new state reflecting its implemented repair action. Its second
             argument is the RNG passed to the ALNS instance.
         name
-            Optional name argument, naming the operator. When not passed, the
+            Optional name argument, naming the operators. When not passed, the
             function name is used instead.
         """
-        logger.debug(f"Adding repair operator {op.__name__}.")
+        logger.debug(f"Adding repair operators {op.__name__}.")
         self._r_ops[name if name else op.__name__] = op
 
     def iterate(
@@ -167,7 +167,7 @@ class ALNS:
         initial_solution
             The initial solution, as a State object.
         op_select
-            The operator selection scheme to use for selecting operators.
+            The operators selection scheme to use for selecting operators.
             See also the ``alns.select`` module for an overview.
         accept
             The acceptance criterion to use for candidate states.

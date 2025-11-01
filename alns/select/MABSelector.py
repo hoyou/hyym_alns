@@ -26,10 +26,10 @@ class MABSelector(OperatorSelectionScheme):
 
     This selector is a wrapper around the many multi-armed bandit algorithms
     available in the `MABWiser <https://github.com/fidelity/mabwiser>`_
-    library. Since ALNS operator selection can be framed as a
-    multi-armed-bandit problem (where each [destroy, repair] operator pair is
+    library. Since ALNS operators selection can be framed as a
+    multi-armed-bandit problem (where each [destroy, repair] operators pair is
     a bandit arm), this wrapper allows you to use a variety of existing
-    multi-armed-bandit algorithms as operator selectors instead of
+    multi-armed-bandit algorithms as operators selectors instead of
     having to reimplement them.
 
     .. note::
@@ -51,7 +51,7 @@ class MABSelector(OperatorSelectionScheme):
     num_repair
         Number of repair operators.
     learning_policy
-        A MABWiser learning policy that acts as an operator selector. See the
+        A MABWiser learning policy that acts as an operators selector. See the
         MABWiser documentation for a list of available learning policies.
     neighborhood_policy
         The neighborhood policy that MABWiser should use. Only available for
@@ -61,8 +61,8 @@ class MABSelector(OperatorSelectionScheme):
         A seed that will be passed to the underlying MABWiser object.
     op_coupling
         Optional boolean matrix that indicates coupling between destroy and
-        repair operators. Entry (i, j) is True if destroy operator i can be
-        used together with repair operator j, and False otherwise.
+        repair operators. Entry (i, j) is True if destroy operators i can be
+        used together with repair operators j, and False otherwise.
     kwargs
         Any additional arguments. These will be passed to the underlying MAB
         object.
@@ -130,12 +130,12 @@ class MABSelector(OperatorSelectionScheme):
         curr: ContextualState,
     ) -> Tuple[int, int]:
         """
-        Returns the (destroy, repair) operator pair from the underlying MAB
+        Returns the (destroy, repair) operators pair from the underlying MAB
         strategy.
         """
         if not self._mab._is_initial_fit:  # noqa: SLF001
             # The MAB object has not yet been fit. In that case we return any
-            # feasible operator index pair as a first observation.
+            # feasible operators index pair as a first observation.
             allowed = np.argwhere(self._op_coupling)
             idx = rng.integers(len(allowed))
             return allowed[idx][0], allowed[idx][1]
@@ -154,7 +154,7 @@ class MABSelector(OperatorSelectionScheme):
     ):
         """
         Updates the underlying MAB algorithm given the reward of the chosen
-        destroy and repair operator combination ``(d_idx, r_idx)``.
+        destroy and repair operators combination ``(d_idx, r_idx)``.
         """
         has_ctx = self._mab.is_contextual
         ctx = np.atleast_2d(cand.get_context()) if has_ctx else None
@@ -167,7 +167,7 @@ class MABSelector(OperatorSelectionScheme):
 
 def ops2arm(d_idx: int, r_idx: int) -> str:
     """
-    Converts the given destroy and repair operator indices to an arm string
+    Converts the given destroy and repair operators indices to an arm string
     that can be passed to the MAB instance.
 
     Examples
@@ -183,7 +183,7 @@ def ops2arm(d_idx: int, r_idx: int) -> str:
 def arm2ops(arm: str) -> Tuple[int, int]:
     """
     Converts an arm string returned by the MAB instance into a tuple of destroy
-    and repair operator indices.
+    and repair operators indices.
 
     Examples
     --------

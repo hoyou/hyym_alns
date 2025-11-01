@@ -11,7 +11,7 @@ class AlphaUCB(OperatorSelectionScheme):
     from Hendel (2022).
 
     The action space :math:`A` is defined as each pair of (destroy, repair)
-    operators that is allowed by the operator coupling matrix. The
+    operators that is allowed by the operators coupling matrix. The
     :math:`\\alpha`-UCB algorithm plays the following action in each iteration
     :math:`t`, computed as
 
@@ -48,7 +48,7 @@ class AlphaUCB(OperatorSelectionScheme):
         The :math:`\\alpha \\in [0, 1]` parameter controls how much exploration
         is performed. Values of :math:`\\alpha`  near one result in much
         exploration, whereas values of :math:`\\alpha` nearer to zero result in
-        more exploitation of good operator pairs. Typically,
+        more exploitation of good operators pairs. Typically,
         :math:`\\alpha \\le 0.1` is a good choice.
     num_destroy
         Number of destroy operators.
@@ -56,8 +56,8 @@ class AlphaUCB(OperatorSelectionScheme):
         Number of repair operators.
     op_coupling
         Optional boolean matrix that indicates coupling between destroy and
-        repair operators. Entry (i, j) is True if destroy operator i can be
-        used together with repair operator j, and False otherwise.
+        repair operators. Entry (i, j) is True if destroy operators i can be
+        used together with repair operators j, and False otherwise.
 
     References
     ----------
@@ -103,7 +103,7 @@ class AlphaUCB(OperatorSelectionScheme):
 
     def __call__(self, rng, best, curr):
         """
-        Returns the (destroy, repair) operator pair that maximises the average
+        Returns the (destroy, repair) operators pair that maximises the average
         reward and exploration bonus.
         """
         action = np.argmax(self._values())
@@ -111,11 +111,11 @@ class AlphaUCB(OperatorSelectionScheme):
 
     def update(self, candidate, d_idx, r_idx, outcome):
         """
-        Updates the average reward of the given destroy and repair operator
+        Updates the average reward of the given destroy and repair operators
         combination ``(d_idx, r_idx)``.
 
         In particular, the reward of the action :math:`a` associated with this
-        operator combination is updated as
+        operators combination is updated as
 
         .. math::
 

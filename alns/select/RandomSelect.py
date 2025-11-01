@@ -5,13 +5,13 @@ from alns.select.OperatorSelectionScheme import OperatorSelectionScheme
 
 class RandomSelect(OperatorSelectionScheme):
     """
-    Randomly selects operator pairs with uniform probability. The operator
-    pairs respect the operator coupling matrix.
+    Randomly selects operators pairs with uniform probability. The operators
+    pairs respect the operators coupling matrix.
     """
 
     def __call__(self, rng, best, curr):
         """
-        Selects a (destroy, repair) operator pair with uniform probability.
+        Selects a (destroy, repair) operators pair with uniform probability.
         """
         allowed = np.argwhere(self._op_coupling)
         idx = rng.integers(len(allowed))

@@ -70,8 +70,8 @@ def test_update(scores: List[float], decay: float, expected: List[float]):
     [
         ([5, 3, 2, -1], 1, 1, 0, 1),  # negative score
         ([5, 3, 2], 1, 1, 0, 1),  # len(score) < 4
-        ([5, 3, 2, 1], 0, 1, 0, 1),  # no destroy operator
-        ([5, 3, 2, 1], 1, 0, 0, 1),  # no repair operator
+        ([5, 3, 2, 1], 0, 1, 0, 1),  # no destroy operators
+        ([5, 3, 2, 1], 1, 0, 0, 1),  # no repair operators
         ([5, 3, 2, 1], 1, 1, -1, 1),  # decay < 0
         ([5, 3, 2, 1], 1, 1, 2, 1),  # decay > 1
         ([5, 3, 2, 1], 1, 1, 0.5, 0),  # seg_length < 1

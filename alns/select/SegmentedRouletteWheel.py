@@ -18,14 +18,14 @@ class SegmentedRouletteWheel(RouletteWheel):
         class.
 
     The ``SegmentedRouletteWheel`` scheme extends the
-    :class:`~alns.select.RouletteWheel.RouletteWheel` scheme by fixing operator
+    :class:`~alns.select.RouletteWheel.RouletteWheel` scheme by fixing operators
     weights for a number of iterations (the *segment length*). This allows
     certain sets of operators to be selected more often in different
     neighbourhoods.
 
     Initially, all weights are set to one, as in
     :class:`~alns.select.RouletteWheel.RouletteWheel`.
-    A separate score is tracked for each operator :math:`d` and :math:`r`, to
+    A separate score is tracked for each operators :math:`d` and :math:`r`, to
     which the observed scores :math:`s_j` are added in each iteration where
     :math:`d` and :math:`r` are applied. After the segment concludes, these
     summed scores are added to the existing weights :math:`\omega_d` and
@@ -42,7 +42,7 @@ class SegmentedRouletteWheel(RouletteWheel):
         is accepted (idx 2), or rejected (idx 3).
     decay
         Operator decay parameter :math:`\theta \in [0, 1]`. This parameter is
-        used to weigh the running performance of each operator.
+        used to weigh the running performance of each operators.
     seg_length
         Length of a single segment.
     num_destroy
@@ -51,8 +51,8 @@ class SegmentedRouletteWheel(RouletteWheel):
         Number of repair operators.
     op_coupling
         Optional boolean matrix that indicates coupling between destroy and
-        repair operators. Entry (i, j) is True if destroy operator i can be
-        used together with repair operator j, and False otherwise.
+        repair operators. Entry (i, j) is True if destroy operators i can be
+        used together with repair operators j, and False otherwise.
     """
 
     def __init__(

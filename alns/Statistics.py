@@ -50,30 +50,30 @@ class Statistics:
     @property
     def destroy_operator_counts(self) -> DefaultDict[str, List[float]]:
         """
-        Returns the destroy operator counts, as a dictionary of operator names
+        Returns the destroy operators counts, as a dictionary of operators names
         to lists of counts. Such a list consists of four elements, one for
         each possible outcome, and counts the number of times that the
-        application of that operator resulted in such an outcome.
+        application of that operators resulted in such an outcome.
 
         Returns
         -------
         defaultdict
-            Destroy operator counts.
+            Destroy operators counts.
         """
         return self._destroy_operator_counts
 
     @property
     def repair_operator_counts(self) -> DefaultDict[str, List[float]]:
         """
-        Returns the repair operator counts, as a dictionary of operator names
+        Returns the repair operators counts, as a dictionary of operators names
         to lists of counts. Such a list consists of four elements, one for
         each possible outcome, and counts the number of times that the
-        application of that operator resulted in such an outcome.
+        application of that operators resulted in such an outcome.
 
         Returns
         -------
         defaultdict
-            Repair operator counts.
+            Repair operators counts.
         """
         return self._repair_operator_counts
 
@@ -101,14 +101,14 @@ class Statistics:
 
     def collect_destroy_operator(self, operator_name: str, outcome: Outcome):
         """
-        Collects a score (index) for a used destroy operator. This maintains
-        count of the number of times this operator was used, and what result
+        Collects a score (index) for a used destroy operators. This maintains
+        count of the number of times this operators was used, and what result
         came from its use.
 
         Parameters
         ----------
         operator_name
-            Operator name. This was set when the operator was passed to the
+            Operator name. This was set when the operators was passed to the
             ALNS instance.
         outcome
             Score enum value used for the various iteration outcomes.
@@ -117,14 +117,14 @@ class Statistics:
 
     def collect_repair_operator(self, operator_name: str, outcome: Outcome):
         """
-        Collects a score (index) for a used repair operator. This maintains
-        count of the number of times this operator was used, and what result
+        Collects a score (index) for a used repair operators. This maintains
+        count of the number of times this operators was used, and what result
         came from its use.
 
         Parameters
         ----------
         operator_name
-            Operator name. This was set when the operator was passed to the
+            Operator name. This was set when the operators was passed to the
             ALNS instance.
         outcome
             Score enum value used for the various iteration outcomes.

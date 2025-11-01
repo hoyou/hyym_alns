@@ -80,7 +80,7 @@ def test_update(scores: List[float], decay: float, expected: List[float]):
 def test_select_coupled_operators(op_coupling):
     """
     Test if the indices of the selected operators correspond to the
-    ones that are given by the operator coupling.
+    ones that are given by the operators coupling.
     """
     rng = rnd.default_rng()
     n_destroy, n_repair = op_coupling.shape
@@ -97,7 +97,7 @@ def test_select_coupled_operators(op_coupling):
 )
 def test_raise_uncoupled_destroy_op(op_coupling):
     """
-    Tests if having a destroy operator that is not coupled to any of the
+    Tests if having a destroy operators that is not coupled to any of the
     repair operators raises an an error.
     """
     with assert_raises(ValueError):

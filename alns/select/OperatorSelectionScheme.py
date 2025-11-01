@@ -10,7 +10,7 @@ from alns.State import State
 
 class OperatorSelectionScheme(ABC):
     """
-    Base class describing an operator selection scheme.
+    Base class describing an operators selection scheme.
 
     Parameters
     ----------
@@ -20,8 +20,8 @@ class OperatorSelectionScheme(ABC):
         Number of repair operators.
     op_coupling
         Optional 2D boolean matrix that indicates coupling between destroy and
-        repair operators. Entry (i, j) is True if destroy operator i can be
-        used together with repair operator j, and False otherwise.
+        repair operators. Entry (i, j) is True if destroy operators i can be
+        used together with repair operators j, and False otherwise.
     """
 
     def __init__(
@@ -59,7 +59,7 @@ class OperatorSelectionScheme(ABC):
         self, rng: Generator, best: State, curr: State
     ) -> Tuple[int, int]:
         """
-        Determine which destroy and repair operator pair to apply in this
+        Determine which destroy and repair operators pair to apply in this
         iteration.
 
         Parameters
@@ -74,7 +74,7 @@ class OperatorSelectionScheme(ABC):
         Returns
         -------
         A tuple of (d_idx, r_idx), which are indices into the destroy and
-        repair operator lists, respectively.
+        repair operators lists, respectively.
         """
         return NotImplemented
 
@@ -91,9 +91,9 @@ class OperatorSelectionScheme(ABC):
         candidate
             The candidate solution state.
         d_idx
-            Destroy operator index.
+            Destroy operators index.
         r_idx
-            Repair operator index.
+            Repair operators index.
         outcome
             Score enum value used for the various iteration outcomes.
         """
@@ -112,7 +112,7 @@ class OperatorSelectionScheme(ABC):
                 f"{(num_destroy, num_repair)}."
             )
 
-        # Destroy ops. must be coupled with at least one repair operator
+        # Destroy ops. must be coupled with at least one repair operators
         d_idcs = np.flatnonzero(np.count_nonzero(op_coupling, axis=1) == 0)
 
         if d_idcs.size != 0:

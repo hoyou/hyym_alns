@@ -44,7 +44,7 @@ def get_repair_operators(n):
 
     for idx in range(n):
         op = lambda: None  # noqa: E731
-        op.__name__ = f"Repair operator {idx}"
+        op.__name__ = f"Repair operators {idx}"
         repair_operators.append(op)
 
     return repair_operators
@@ -58,7 +58,7 @@ def get_destroy_operators(n):
 
     for idx in range(n):
         op = lambda: None  # noqa: E731
-        op.__name__ = f"Destroy operator {idx}"
+        op.__name__ = f"Destroy operators {idx}"
         destroy_operators.append(op)
 
     return destroy_operators
@@ -119,7 +119,7 @@ def test_other_callbacks_are_called():
 
 def test_add_destroy_operator():
     """
-    Tests if adding a destroy operator correctly updates the number of
+    Tests if adding a destroy operators correctly updates the number of
     operators available on the ALNS instance.
     """
     alns = ALNS()
@@ -131,7 +131,7 @@ def test_add_destroy_operator():
 
 def test_add_destroy_operator_name():
     """
-    Tests if adding a destroy operator without an explicit name correctly
+    Tests if adding a destroy operators without an explicit name correctly
     takes the function name instead.
     """
 
@@ -150,7 +150,7 @@ def test_add_destroy_operator_name():
 
 def test_add_repair_operator():
     """
-    Tests if adding a repair operator correctly updates the number of
+    Tests if adding a repair operators correctly updates the number of
     operators available on the ALNS instance.
     """
     alns = ALNS()
@@ -162,7 +162,7 @@ def test_add_repair_operator():
 
 def test_add_repair_operator_name():
     """
-    Tests if adding a repair operator without an explicit name correctly
+    Tests if adding a repair operators without an explicit name correctly
     takes the function name instead.
     """
 
@@ -188,7 +188,7 @@ def test_raises_missing_destroy_operator():
     """
     alns = get_alns_instance(repair_operators=[lambda state, rng: None])
 
-    # Pretend we have a destroy operator for the selection scheme, so that
+    # Pretend we have a destroy operators for the selection scheme, so that
     # does not raise an error.
     select = RouletteWheel([1, 1, 1, 1], 0.95, 1, 1)
 
@@ -202,7 +202,7 @@ def test_raises_missing_repair_operator():
     """
     alns = get_alns_instance(destroy_operators=[lambda state, rng: None])
 
-    # Pretend we have a destroy operator for the selection scheme, so that
+    # Pretend we have a destroy operators for the selection scheme, so that
     # does not raise an error.
     select = RouletteWheel([1, 1, 1, 1], 0.95, 1, 1)
 
@@ -292,7 +292,7 @@ def test_bugfix_pass_kwargs_to_on_best():
 def test_trivial_example():
     """
     This tests the ALNS algorithm on a trivial example, where the initial
-    solution is one, and any other operator returns zero.
+    solution is one, and any other operators returns zero.
     """
     alns = get_alns_instance(
         [lambda state, rng: Zero()], [lambda state, rng: Zero()]

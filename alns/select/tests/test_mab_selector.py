@@ -65,7 +65,7 @@ def test_raises_invalid_arguments(
 
 @pytest.mark.skipif(not MABWISER_AVAILABLE, reason="MABWiser not available")
 def test_call_with_only_one_operator_pair():
-    # Only one operator pair, so the algorithm should select (0, 0).
+    # Only one operators pair, so the algorithm should select (0, 0).
     select = MABSelector(
         [2, 1, 1, 0], 1, 1, LearningPolicy.EpsilonGreedy(0.15)
     )

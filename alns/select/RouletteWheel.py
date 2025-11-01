@@ -9,11 +9,11 @@ from alns.select.OperatorSelectionScheme import OperatorSelectionScheme
 
 class RouletteWheel(OperatorSelectionScheme):
     R"""
-    The ``RouletteWheel`` scheme updates operator weights as a convex
+    The ``RouletteWheel`` scheme updates operators weights as a convex
     combination of the current weight, and the new score.
 
     When the algorithm starts, all operators :math:`i` are assigned weight
-    :math:`\omega_i = 1`. In each iteration, a destroy and a repair operator
+    :math:`\omega_i = 1`. In each iteration, a destroy and a repair operators
     are selected by the ALNS algorithm, based on the normalised current weights
     :math:`\omega_i`. The selected operators are applied to the current
     solution, resulting in a new candidate solution. This candidate is
@@ -37,7 +37,7 @@ class RouletteWheel(OperatorSelectionScheme):
             \omega_r &= \theta \omega_r + (1 - \theta) s_j,
         \end{align}
 
-    where :math:`0 \le \theta \le 1` (known as the *operator decay rate*)
+    where :math:`0 \le \theta \le 1` (known as the *operators decay rate*)
     is a parameter.
 
     Parameters
@@ -49,15 +49,15 @@ class RouletteWheel(OperatorSelectionScheme):
         is accepted (idx 2), or rejected (idx 3).
     decay
         Operator decay parameter :math:`\theta \in [0, 1]`. This parameter is
-        used to weigh the running performance of each operator.
+        used to weigh the running performance of each operators.
     num_destroy
         Number of destroy operators.
     num_repair
         Number of repair operators.
     op_coupling
         Optional boolean matrix that indicates coupling between destroy and
-        repair operators. Entry (i, j) is True if destroy operator i can be
-        used together with repair operator j, and False otherwise.
+        repair operators. Entry (i, j) is True if destroy operators i can be
+        used together with repair operators j, and False otherwise.
     """
 
     def __init__(
@@ -105,8 +105,8 @@ class RouletteWheel(OperatorSelectionScheme):
         self, rng: Generator, best: State, curr: State
     ) -> Tuple[int, int]:
         """
-        Selects a destroy and repair operator pair to apply in this iteration.
-        The probability of an operator being selected is based on the operator
+        Selects a destroy and repair operators pair to apply in this iteration.
+        The probability of an operators being selected is based on the operators
         weights: operators that frequently improve the current solution - and
         thus have higher weights - are selected with a higher probability.
 
@@ -122,7 +122,7 @@ class RouletteWheel(OperatorSelectionScheme):
         Returns
         -------
         A tuple of (d_idx, r_idx), which are indices into the destroy and
-        repair operator lists, respectively.
+        repair operators lists, respectively.
         """
 
         def select(op_weights):

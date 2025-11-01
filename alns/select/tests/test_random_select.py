@@ -9,7 +9,7 @@ from alns.tests.states import Zero
 def test_op_coupling():
     rng = rnd.default_rng(1)
 
-    # For i in {1..5}, each destroy operator i is coupled with repair operator
+    # For i in {1..5}, each destroy operators i is coupled with repair operators
     # i. So only (i, i) pairs can be selected.
     op_coupling = np.eye(5)
     select = RandomSelect(5, 5, op_coupling)
@@ -29,7 +29,7 @@ def test_uniform_selection():
         d_idx, r_idx = select(rng, Zero(), Zero())
         histogram[d_idx, r_idx] += 1
 
-    # There are four operator pair combinations, so each pair should have a
+    # There are four operators pair combinations, so each pair should have a
     # one in four chance of being selected. We allow a 0.01 margin since this
     # is based on sampling.
     histogram /= histogram.sum()
@@ -49,7 +49,7 @@ def test_uniform_selection_op_coupling():
         d_idx, r_idx = select(rng, Zero(), Zero())
         histogram[d_idx, r_idx] += 1
 
-    # There are three OK operator pair combinations, so each such pair should
+    # There are three OK operators pair combinations, so each such pair should
     # have a one in three chance of being selected.
     histogram /= histogram.sum()
 
@@ -58,7 +58,7 @@ def test_uniform_selection_op_coupling():
     assert_approx_equal(histogram[0, 1], 1 / 3, significant=2)
     assert_approx_equal(histogram[1, 1], 1 / 3, significant=2)
 
-    # ...but this one's not allowed by the operator coupling matrix.
+    # ...but this one's not allowed by the operators coupling matrix.
     assert_approx_equal(histogram[1, 0], 0, significant=7)
 
 
@@ -66,5 +66,5 @@ def test_single_operators():
     rng = rnd.default_rng(1)
     select = RandomSelect(1, 1)
 
-    # Only one (destroy, repair) operator pair, so should return (0, 0).
+    # Only one (destroy, repair) operators pair, so should return (0, 0).
     assert_(select(rng, Zero(), Zero()) == (0, 0))
