@@ -1,10 +1,11 @@
+
 import time
 import os
 import sys
 from config import *
 from data_loader import load_instance, load_best_solution
 from operators import random_removal, string_removal, greedy_repair
-from visualization import plot_solution, plot_objectives
+from visualization import plot_solution, plot_objectives, plot_clustering
 from alns_runner import run_alns
 
 
@@ -71,7 +72,7 @@ def main():
     sys.stdout.flush()
 
     alns_start = time.time()
-    result, initial_solution, init_time, iterate_time = run_alns(
+    result, initial_solution, init_time, iterate_time, cluster_info = run_alns(
         data,
         destroy_operators,
         repair_operators,
@@ -115,13 +116,21 @@ def main():
     sys.stdout.flush()
     viz_start = time.time()
 
+    # 6.1 绘制聚类结果(如果使用K-means)
+    if USE_KMEANS_INIT and cluster_info:
+        cluster_path = f"{OUTPUT_DIR}/clustering_visualization.png"
+        plot_clustering(data, cluster_info, save_path=cluster_path, show=False)
+
+    # 6.2 绘制初始解
     if PLOT_INITIAL_SOLUTION:
         init_title = f"Initial solution ({'K-means++ Clustering' if USE_KMEANS_INIT else 'Nearest Neighbor'})"
         plot_solution(initial_solution, data, init_title,
                       save_path=SAVE_INITIAL_SOLUTION_PATH, show=False)
 
+    # 6.3 绘制目标函数曲线
     plot_objectives(result, save_path=SAVE_OBJECTIVES_PATH, show=False)
 
+    # 6.4 绘制最终解
     plot_solution(best_solution, data, "ALNS optimized solution",
                   save_path=SAVE_FINAL_SOLUTION_PATH, show=False)
 

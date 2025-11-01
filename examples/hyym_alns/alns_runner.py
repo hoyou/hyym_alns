@@ -1,3 +1,4 @@
+
 """
 ALNS算法运行模块
 """
@@ -26,12 +27,13 @@ def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
         use_kmeans_init: 是否使用K-means++初始解
         n_clusters_stage1: 第一阶段聚类数量
         n_clusters_stage2: 第二阶段聚类数量
-
+    
     返回:
         result: ALNS优化结果
         initial_solution: 初始解
         init_time: 初始解生成时间
         iterate_time: 迭代时间
+        cluster_info: 聚类信息
     """
     # 初始化ALNS
     alns = ALNS(rnd.default_rng(seed))
@@ -42,10 +44,10 @@ def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
 
     # 初始解 - 计时
     init_start = time.time()
-
+    
     if use_kmeans_init:
         print("使用两阶段K-means++聚类算法生成初始解...")
-        initial_solution = InitialSolutionGenerator.create(
+        initial_solution, cluster_info = InitialSolutionGenerator.create(
             strategy='kmeans',
             data=data,
             n_clusters_stage1=n_clusters_stage1,
@@ -54,11 +56,11 @@ def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
         )
     else:
         print("使用传统最近邻算法生成初始解...")
-        initial_solution = InitialSolutionGenerator.create(
+        initial_solution, cluster_info = InitialSolutionGenerator.create(
             strategy='nearest_neighbor',
             data=data
         )
-
+    
     init_time = time.time() - init_start
 
     print(f"初始解生成完成，耗时: {init_time:.4f}秒")
@@ -79,4 +81,4 @@ def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
     result = alns.iterate(initial_solution, select, accept, stop, data=data)
     iterate_time = time.time() - iterate_start
 
-    return result, initial_solution, init_time, iterate_time
+    return result, initial_solution, init_time, iterate_time, cluster_info

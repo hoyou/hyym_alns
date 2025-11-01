@@ -1,3 +1,4 @@
+
 """
 初始解生成模块
 提供多种初始解生成策略
@@ -48,7 +49,7 @@ def kmeans_plus_plus_init(coordinates, n_clusters, rng):
                 distances[i] = 0
                 continue
             min_dist = min(euclidean_distance(coordinates[i], coordinates[c])
-                           for c in centers_idx)
+                          for c in centers_idx)
             distances[i] = min_dist
 
         # 基于距离的概率选择下一个中心
@@ -93,7 +94,7 @@ def kmeans_clustering(customer_ids, coordinates, n_clusters, max_iters=100, rng=
         old_labels = labels.copy()
         for i in range(n_samples):
             distances = [euclidean_distance(coordinates[i], center)
-                         for center in centers]
+                        for center in centers]
             labels[i] = np.argmin(distances)
 
         # 如果标签不再变化，停止迭代
@@ -103,7 +104,7 @@ def kmeans_clustering(customer_ids, coordinates, n_clusters, max_iters=100, rng=
         # 更新聚类中心
         for k in range(n_clusters):
             cluster_points = [coordinates[i] for i in range(n_samples)
-                              if labels[i] == k]
+                            if labels[i] == k]
             if cluster_points:
                 centers[k] = np.mean(cluster_points, axis=0)
 
@@ -111,7 +112,7 @@ def kmeans_clustering(customer_ids, coordinates, n_clusters, max_iters=100, rng=
     clusters = {}
     for k in range(n_clusters):
         cluster_customers = [customer_ids[i] for i in range(n_samples)
-                             if labels[i] == k]
+                           if labels[i] == k]
         if cluster_customers:
             clusters[k] = cluster_customers
 
@@ -186,7 +187,7 @@ def create_initial_solution_nearest_neighbor(data):
         data: 问题数据
 
     返回:
-        CvrpState: 初始解状态
+        tuple: (CvrpState, None) - 初始解状态和聚类信息(None表示无聚类)
     """
     routes = []
     unvisited = set(range(1, data["dimension"]))
@@ -216,7 +217,7 @@ def create_initial_solution_nearest_neighbor(data):
         # 移除depot，只保留客户
         routes.append(route[1:])
 
-    return CvrpState(routes, data)
+    return CvrpState(routes, data), None
 
 
 def create_initial_solution_kmeans(data, n_clusters_stage1=None,
@@ -235,7 +236,11 @@ def create_initial_solution_kmeans(data, n_clusters_stage1=None,
         seed: 随机种子
 
     返回:
-        CvrpState: 初始解状态
+        tuple: (CvrpState, cluster_info) - 初始解状态和聚类信息
+            cluster_info = {
+                'stage1': {cluster_id: [customer_ids]},
+                'stage2': {(stage1_id, stage2_id): [customer_ids]}
+            }
     """
     rng = np.random.default_rng(seed)
 
@@ -256,11 +261,17 @@ def create_initial_solution_kmeans(data, n_clusters_stage1=None,
 
     # ===== 第一阶段聚类 =====
     stage1_clusters = kmeans_clustering(customer_ids, coordinates,
-                                        n_clusters_stage1, rng=rng)
+                                       n_clusters_stage1, rng=rng)
 
     print(f"第一阶段完成，生成 {len(stage1_clusters)} 个簇")
     for cluster_id, customers in stage1_clusters.items():
         print(f"  簇 {cluster_id}: {len(customers)} 个客户")
+
+    # 存储聚类信息
+    cluster_info = {
+        'stage1': stage1_clusters,
+        'stage2': {}
+    }
 
     # ===== 第二阶段聚类和路径生成 =====
     all_routes = []
@@ -282,6 +293,8 @@ def create_initial_solution_kmeans(data, n_clusters_stage1=None,
                 data["demand"], data["capacity"]
             )
             all_routes.extend(routes)
+            # 记录为单一子簇
+            cluster_info['stage2'][(cluster_id, 0)] = cluster_customers
         else:
             # 第二阶段聚类
             print(f"簇 {cluster_id}: 第二阶段聚类成 {n_sub_clusters} 个子簇")
@@ -298,11 +311,13 @@ def create_initial_solution_kmeans(data, n_clusters_stage1=None,
                     data["demand"], data["capacity"]
                 )
                 all_routes.extend(routes)
+                # 记录子簇信息
+                cluster_info['stage2'][(cluster_id, sub_cluster_id)] = sub_cluster_customers
                 print(f"  子簇 {sub_cluster_id}: 生成 {len(routes)} 条路径")
 
     print(f"初始解生成完成: 共 {len(all_routes)} 条路径")
 
-    return CvrpState(all_routes, data=data)
+    return CvrpState(all_routes, data=data), cluster_info
 
 
 # ==================== 初始解生成器工厂 ====================
@@ -322,7 +337,7 @@ class InitialSolutionGenerator:
             **kwargs: 策略相关参数
 
         返回:
-            CvrpState: 初始解状态
+            tuple: (CvrpState, cluster_info) - 初始解状态和聚类信息
         """
         data = kwargs.get('data')
         if data is None:
