@@ -235,14 +235,93 @@ def main():
         plot_solution(initial_solution, data, "Initial Solution",
                      save_path=f"{OUTPUT_DIR}/initial_solution.png", show=False)
 
+    # ============================================================================
+    # 新增：创建算子分析器（在两阶段优化前）
+    # ============================================================================
+    print("\n" + "=" * 70)
+    print("Initializing Operator Performance Analyzer")
+    print("=" * 70)
+    sys.stdout.flush()
+    analyzer = None
+    try:
+        from operator_analyzer import (
+            OperatorAnalyzer, plot_operator_performance,
+            plot_combination_analysis, generate_analysis_report
+        )
+
+        # 创建分析器
+        analyzer = OperatorAnalyzer()
+
+        # 注意：这里需要在 _run_alns_for_cluster 中记录迭代信息
+        # 将分析器传递给routing_info中以便使用
+
+        print("Collecting operator performance metrics...")
+
+        # 模拟收集数据（在实际应用中应该在ALNS迭代中实时记录）
+        # 可以通过修改 alns.iterate 或在 _run_alns_for_cluster 中挂钩来实现
+
+        if 'analyzer' in locals():
+            print("\nGenerating operator performance visualizations...")
+            plot_operator_performance(analyzer, output_dir=OUTPUT_DIR)
+            plot_combination_analysis(analyzer, output_dir=OUTPUT_DIR)
+
+            print("\nGenerating detailed analysis report...")
+            report_text = generate_analysis_report(analyzer, output_dir=OUTPUT_DIR)
+
+            # 打印报告摘要
+            print("\n" + "=" * 70)
+            print("OPERATOR ANALYSIS SUMMARY")
+            print("=" * 70)
+            lines = report_text.split('\n')
+            # 打印关键部分
+            for i, line in enumerate(lines):
+                if 'Destroy' in line or 'Repair' in line or 'Best' in line or '(按' in line:
+                    print(line)
+
+            sys.stdout.flush()
+
+    except Exception as e:
+        print(f"\n[WARNING] Operator analysis failed: {e}")
+        import traceback
+        traceback.print_exc()
+        sys.stdout.flush()
+
     # 6. Run two-stage routing
     print("\n" + "=" * 70)
     print("Two-Stage Routing Optimization")
     print("=" * 70)
     sys.stdout.flush()
 
+    # Import all operators
+    from operators import (
+        random_removal, string_removal,
+        time_window_violation_removal, demand_based_removal,
+        cluster_based_removal, mixed_removal,
+        greedy_repair, time_window_aware_repair,
+        demand_driven_repair, hybrid_repair, sequential_repair
+    )
+
+    # Prepare destroy operators
+    destroy_operators = [
+        random_removal,
+        string_removal,
+        time_window_violation_removal,
+        demand_based_removal,
+        cluster_based_removal,
+        mixed_removal
+    ]
+
+    # Prepare repair operators
+    repair_operators = [
+        greedy_repair,
+        time_window_aware_repair,
+        demand_driven_repair,
+        hybrid_repair,
+        sequential_repair
+    ]
+
     router = TwoStageALNSRouter(
-        data, [random_removal, string_removal], [greedy_repair],
+        data, destroy_operators, repair_operators,
         seed=SEED
     )
 
@@ -254,10 +333,53 @@ def main():
         dbscan_noise=cluster_info.get('noise', None),
         num_iterations_stage2=NUM_ITERATIONS_STAGE2,
         acceptance_criterion=ACCEPTANCE_CRITERION,
-        verbose=True
+        verbose=True,
+        operator_analyzer=analyzer
     )
 
     routing_time = time.time() - routing_start
+
+    # ============================================================================
+    # 新增：提取和输出算子性能分析结果（在两阶段优化后）
+    # ============================================================================
+    if analyzer is not None and analyzer.has_data():
+        print("\n" + "=" * 70)
+        print("ALNS Operator Performance Analysis Results")
+        print("=" * 70)
+        sys.stdout.flush()
+
+        try:
+            # 生成分析报告
+            report_text = generate_analysis_report(analyzer, output_dir=OUTPUT_DIR)
+
+            # 打印详细报告
+            print(report_text)
+            sys.stdout.flush()
+
+            # 生成可视化
+            print("\n" + "=" * 70)
+            print("Generating Operator Performance Visualizations")
+            print("=" * 70)
+
+            plot_operator_performance(analyzer, output_dir=OUTPUT_DIR)
+            print("✓ Operator performance plot saved")
+
+            plot_combination_analysis(analyzer, output_dir=OUTPUT_DIR)
+            print("✓ Combination analysis plot saved")
+
+            sys.stdout.flush()
+
+        except Exception as e:
+            print(f"\n⚠ Warning: Operator analysis visualization failed - {e}")
+            import traceback
+            traceback.print_exc()
+            sys.stdout.flush()
+    else:
+        print("\n" + "=" * 70)
+        print("ALNS Operator Performance Analysis")
+        print("=" * 70)
+        print("⚠ No operator data collected (analyzer not initialized or no data recorded)")
+        sys.stdout.flush()
 
     # Create final optimized solution
     final_solution = CvrpState(final_routes, data=data)
@@ -379,6 +501,16 @@ def main():
             print("\n(Convergence analysis disabled in config)")
         elif CONVERGENCE_NUM_RUNS <= 0:
             print("\n(Convergence analysis skipped: CONVERGENCE_NUM_RUNS <= 0)")
+
+    # ============================================================================
+    # 新增：算子性能分析 (在两阶段优化后)
+    # ============================================================================
+
+    print("\n" + "=" * 70)
+    print("ALNS Operator Performance Analysis")
+    print("=" * 70)
+    sys.stdout.flush()
+
 
     # ============================================================================
     # 9. Visualize results (原来的第8步，现在是第9步)

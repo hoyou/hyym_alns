@@ -4,8 +4,8 @@ Configuration file for two-stage ALNS routing optimization
 """
 
 # Problem instance configuration
-# INSTANCE_PATH = "../data/instances/XML100_1111_02.vrp"
-INSTANCE_PATH = "../data/genData/XML1000_1111_02.vrp"
+INSTANCE_PATH = "../data/instances/XML100_1111_02.vrp"
+# INSTANCE_PATH = "../data/genData/XML1000_1111_02.vrp"
 SOLUTION_PATH = "../data/solutions/XML100_1111_01.sol"
 
 # Output configuration

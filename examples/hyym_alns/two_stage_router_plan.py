@@ -12,6 +12,7 @@ from alns.stop import MaxIterations
 import numpy.random as rnd
 
 from cvrp_state import CvrpState
+from examples.hyym_alns import operator_analyzer
 from operators import random_removal, string_removal, greedy_repair
 from acceptance_criteria import AcceptanceCriteriaFactory
 
@@ -43,8 +44,8 @@ class TwoStageALNSRouter:
         return np.sqrt((coord1[0] - coord2[0])**2 + (coord1[1] - coord2[1])**2)
 
     def run(self, stage1_clusters, stage2_clusters, dbscan_noise=None,
-            num_iterations_stage1=50, num_iterations_stage2=30,
-            acceptance_criterion='record_to_record', verbose=True):
+            num_iterations_stage2=100, acceptance_criterion='record_to_record',
+            verbose=True, operator_analyzer=None):  # Add this parameter
         """
         Run two-stage ALNS optimization
 
@@ -101,7 +102,7 @@ class TwoStageALNSRouter:
         stage2_routes = self._optimize_stage2_with_alns(
             stage1_clusters, stage2_clusters, stage1_centers,
             num_iterations_stage2, acceptance_criterion,
-            routing_info, verbose
+            routing_info, verbose,operator_analyzer
         )
         routing_info['stage2_routes'] = stage2_routes
 
@@ -190,7 +191,8 @@ class TwoStageALNSRouter:
         return [current_route]  # Return as single route with cluster center IDs
 
     def _optimize_stage2_with_alns(self, stage1_clusters, stage2_clusters, stage1_centers,
-                                    num_iterations, acceptance_criterion, routing_info, verbose):
+                                    num_iterations, acceptance_criterion, routing_info, verbose,
+                                    operator_analyzer=None):
         """
         Stage 2: ALNS optimization for intra-cluster routes
         Reset depot to each stage 1 cluster center k
@@ -238,7 +240,8 @@ class TwoStageALNSRouter:
                 # Run ALNS for this cluster
                 result = self._run_alns_for_cluster(
                     initial_state, num_iterations, acceptance_criterion,
-                    stage_name=f"Stage2-Cluster{stage1_id}", verbose=verbose
+                    stage_name=f"Stage2-Cluster{stage1_id}", verbose=verbose,
+                    operator_analyzer=operator_analyzer
                 )
 
                 cluster_routes = result.best_state.routes
@@ -268,6 +271,7 @@ class TwoStageALNSRouter:
                 print(f"  Total customers routed: {sum(len(route) for route in all_stage2_routes)}")
 
         return all_stage2_routes
+
 
     def _generate_initial_routes_with_reset_depot(self, stage2_sub_clusters, cluster_center):
         """
@@ -372,19 +376,54 @@ class TwoStageALNSRouter:
         return routes
 
     def _run_alns_for_cluster(self, initial_state, num_iterations, acceptance_criterion,
-                              stage_name="Stage", verbose=False):
+                              stage_name="Stage", verbose=False,operator_analyzer=None):
         """Run ALNS for a specific cluster with reset depot"""
 
         alns = ALNS(self.rng)
 
-        for op in self.destroy_ops:
-            alns.add_destroy_operator(op)
+        # 添加多种destroy和repair算子以发挥ALNS的自适应优势
+        from operators import (
+            random_removal, string_removal,
+            time_window_violation_removal, demand_based_removal,
+            cluster_based_removal, mixed_removal,
+            greedy_repair, time_window_aware_repair,
+            demand_driven_repair, hybrid_repair, sequential_repair
+        )
 
-        for op in self.repair_ops:
-            alns.add_repair_operator(op)
+        # 添加destroy算子
+        alns.add_destroy_operator(random_removal, "random_removal")
+        alns.add_destroy_operator(string_removal, "string_removal")
+        alns.add_destroy_operator(time_window_violation_removal, "time_window_removal")
+        alns.add_destroy_operator(demand_based_removal, "demand_removal")
+        alns.add_destroy_operator(cluster_based_removal, "cluster_removal")
+        alns.add_destroy_operator(mixed_removal, "mixed_removal")
+
+        # 添加repair算子
+        alns.add_repair_operator(greedy_repair, "greedy_repair")
+        alns.add_repair_operator(time_window_aware_repair, "time_window_repair")
+        alns.add_repair_operator(demand_driven_repair, "demand_repair")
+        alns.add_repair_operator(hybrid_repair, "hybrid_repair")
+        alns.add_repair_operator(sequential_repair, "sequential_repair")
 
         # Configure operators
-        select = RouletteWheel([25, 5, 1, 0], 0.8, 1, 1)
+
+        # Configure operators with improved weight configuration
+        # Updated scores to better explore all operators:
+        # - BEST: 8 (new global best solution)
+        # - BETTER: 4 (better than current)
+        # - ACCEPT: 2 (accepted but not improving)
+        # - REJECT: 1 (rejected, but allow some exploration)
+        # This provides better balance to explore all operators initially
+
+        # select = RouletteWheel([25, 5, 1, 0], 0.8, 1, 1)
+        #
+        select = RouletteWheel(
+            scores=[8, 4, 2, 1],  # More balanced weights
+            decay=0.75,            # Slightly faster decay to allow diversity
+            num_destroy=6,         # Number of destroy operators
+            num_repair=5           # Number of repair operators
+        )
+
         accept = AcceptanceCriteriaFactory.create(
             acceptance_criterion,
             initial_state.objective(),
@@ -402,6 +441,70 @@ class TwoStageALNSRouter:
 
         if verbose:
             print(f"    ALNS time: {elapsed:.2f}s")
+
+        # NEW CODE: Collect operator statistics if analyzer is provided
+        if operator_analyzer is not None:
+            # Map ALNS Outcome enum to outcome strings
+            from alns.Outcome import Outcome
+            outcome_map = {
+                Outcome.BEST: 'BEST',
+                Outcome.BETTER: 'BETTER',
+                Outcome.ACCEPT: 'ACCEPTED',
+                Outcome.REJECT: 'REJECTED'
+            }
+            # Get statistics from ALNS result
+            alns_statistics = result.statistics
+
+            # 获取destroy和repair算子列表
+            destroy_operator_names = list(alns_statistics.destroy_operator_counts.keys())
+            repair_operator_names = list(alns_statistics.repair_operator_counts.keys())
+
+            # Extract destroy operator statistics
+            total_destroy_counts = {}
+            for destroy_name, outcome_counts in alns_statistics.destroy_operator_counts.items():
+                total_destroy_counts[destroy_name] = sum(outcome_counts)
+
+            for destroy_name, outcome_counts in alns_statistics.destroy_operator_counts.items():
+                for outcome_idx, count in enumerate(outcome_counts):
+                    outcome_values = list(Outcome)
+                    if outcome_idx < len(outcome_values):
+                        outcome_enum = outcome_values[outcome_idx]
+                        outcome_str = outcome_map.get(outcome_enum, 'REJECTED')
+
+                        for _ in range(count):
+                            # 对destroy算子进行记录，repair_name设为最常用的repair算子或平均分配
+                            # 或者使用'(Combined)'表示这是综合统计
+                            operator_analyzer.record_iteration(
+                                destroy_name=destroy_name,
+                                repair_name='(All Repairs)',  # 表示这是destroy算子的综合统计
+                                outcome=outcome_str,
+                                old_cost=0,
+                                new_cost=0,
+                                best_cost=0
+                            )
+
+            # Extract repair operator statistics
+            total_repair_counts = {}
+            for repair_name, outcome_counts in alns_statistics.repair_operator_counts.items():
+                total_repair_counts[repair_name] = sum(outcome_counts)
+
+            for repair_name, outcome_counts in alns_statistics.repair_operator_counts.items():
+                for outcome_idx, count in enumerate(outcome_counts):
+                    outcome_values = list(Outcome)
+                    if outcome_idx < len(outcome_values):
+                        outcome_enum = outcome_values[outcome_idx]
+                        outcome_str = outcome_map.get(outcome_enum, 'REJECTED')
+
+                        for _ in range(count):
+                            # 对repair算子进行记录，destroy_name设为'(All Destroys)'表示综合统计
+                            operator_analyzer.record_iteration(
+                                destroy_name='(All Destroys)',  # 表示这是repair算子的综合统计
+                                repair_name=repair_name,
+                                outcome=outcome_str,
+                                old_cost=0,
+                                new_cost=0,
+                                best_cost=0
+                            )
 
         return result
 
