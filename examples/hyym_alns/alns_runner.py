@@ -4,17 +4,19 @@ ALNS算法运行模块
 
 from alns import ALNS
 from alns.select import RouletteWheel
-from alns.accept import RecordToRecordTravel
 from alns.stop import MaxIterations
 import numpy.random as rnd
 import time
 
 from initial_solution import InitialSolutionGenerator
+from acceptance_criteria import AcceptanceCriteriaFactory
+
 
 
 def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
              use_kmeans_dbscan_init=True, n_clusters_stage1=None,
-             dbscan_eps=None, dbscan_min_samples=2):
+             dbscan_eps=None, dbscan_min_samples=2,
+             acceptance_criterion='record_to_record', acceptance_params=None):
     """
     运行ALNS算法
 
@@ -28,6 +30,8 @@ def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
         n_clusters_stage1: 第一阶段聚类数量
         dbscan_eps: DBSCAN邻域半径
         dbscan_min_samples: DBSCAN最小样本数
+        acceptance_criterion: 接受准则类型
+        acceptance_params: 接受准则参数
 
     返回:
         result: ALNS优化结果
@@ -68,17 +72,29 @@ def run_alns(data, destroy_ops, repair_ops, seed, num_iterations,
     print(f"初始解生成完成，耗时: {init_time:.4f}秒")
     print(f"初始解目标值: {initial_solution.objective():.2f}")
 
-    # 配置选择和接受准则
+    # 配置算子选择方案
+    print("\n配置ALNS参数:")
+    print("  算子选择: Roulette Wheel")
+    print("    - 权重: [25, 5, 1, 0] (最佳, 更好, 接受, 拒绝)")
+    print("    - 衰减因子: 0.8")
     select = RouletteWheel([25, 5, 1, 0], 0.8, 1, 1)
-    accept = RecordToRecordTravel.autofit(
+
+    # 配置接受准则
+    if acceptance_params is None:
+        acceptance_params = {}
+
+    accept = AcceptanceCriteriaFactory.create(
+        acceptance_criterion,
         initial_solution.objective(),
-        0.02,
-        0,
-        num_iterations
+        num_iterations,
+        **acceptance_params
     )
+
+    # 配置停止准则
     stop = MaxIterations(num_iterations)
 
     # 运行迭代 - 计时
+    print(f"\n开始ALNS迭代 (共{num_iterations}次)...")
     iterate_start = time.time()
     result = alns.iterate(initial_solution, select, accept, stop, data=data)
     iterate_time = time.time() - iterate_start

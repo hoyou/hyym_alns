@@ -1,4 +1,3 @@
-
 import time
 import os
 import sys
@@ -7,6 +6,7 @@ from data_loader import load_instance, load_best_solution
 from operators import random_removal, string_removal, greedy_repair
 from visualization import plot_solution, plot_objectives, plot_clustering
 from alns_runner import run_alns
+from acceptance_criteria import get_acceptance_info
 
 
 def main():
@@ -64,16 +64,24 @@ def main():
     # 4. 运行ALNS
     print("\n" + "=" * 60)
     init_method = "K-means++/DBSCAN聚类" if USE_KMEANS_DBSCAN_INIT else "传统最近邻"
-    print(f"开始运行ALNS算法 (迭代次数: {NUM_ITERATIONS}, 初始解方法: {init_method})")
+    print(f"ALNS配置:")
+    print(f"  迭代次数: {NUM_ITERATIONS}")
+    print(f"  初始解方法: {init_method}")
+    print(f"  接受准则: {ACCEPTANCE_CRITERION}")
+
     if USE_KMEANS_DBSCAN_INIT:
         stage1_info = f"{N_CLUSTERS_STAGE1}" if N_CLUSTERS_STAGE1 else "自动"
         dbscan_info = f"eps={DBSCAN_EPS}" if DBSCAN_EPS else "自动"
-        print(f"聚类配置:")
-        print(f"  第一阶段(K-means++): {stage1_info}")
-        print(f"  第二阶段(DBSCAN): {dbscan_info}, min_samples={DBSCAN_MIN_SAMPLES}")
+        print(f"  聚类配置:")
+        print(f"    - 第一阶段(K-means++): {stage1_info}")
+        print(f"    - 第二阶段(DBSCAN): {dbscan_info}, min_samples={DBSCAN_MIN_SAMPLES}")
     sys.stdout.flush()
 
     alns_start = time.time()
+
+    # 获取接受准则参数
+    accept_params = ACCEPTANCE_PARAMS.get(ACCEPTANCE_CRITERION, {})
+
     result, initial_solution, init_time, iterate_time, cluster_info = run_alns(
         data,
         destroy_operators,
@@ -83,7 +91,9 @@ def main():
         use_kmeans_dbscan_init=USE_KMEANS_DBSCAN_INIT,
         n_clusters_stage1=N_CLUSTERS_STAGE1,
         dbscan_eps=DBSCAN_EPS,
-        dbscan_min_samples=DBSCAN_MIN_SAMPLES
+        dbscan_min_samples=DBSCAN_MIN_SAMPLES,
+        acceptance_criterion=ACCEPTANCE_CRITERION,
+        acceptance_params=accept_params
     )
     alns_time = time.time() - alns_start
 
@@ -149,34 +159,29 @@ def main():
     print("=" * 60)
     print("耗时统计详细汇总:")
     print("=" * 60)
-    print(f"数据加载:")
-    print(f"  时间: {data_time:.4f}秒")
-    print(f"  占比: {100 * data_time / total_time:.2f}%")
+    print(f"数据加载: {data_time:.4f}秒 ({100 * data_time / total_time:.2f}%)")
 
     if use_bks and PLOT_BEST_SOLUTION and bks is not None:
-        print(f"\n最佳解绘制:")
-        print(f"  时间: {plot_time:.4f}秒")
-        print(f"  占比: {100 * plot_time / total_time:.2f}%")
+        print(f"最佳解绘制: {plot_time:.4f}秒 ({100 * plot_time / total_time:.2f}%)")
 
-    print(f"\nALNS算法:")
-    print(f"  总时间: {alns_time:.4f}秒")
-    print(f"  总占比: {100 * alns_time / total_time:.2f}%")
-    print(f"  ├─ 初始解生成 ({init_method}): {init_time:.4f}秒 ({100 * init_time / total_time:.2f}%)")
-    print(f"  └─ ALNS迭代: {iterate_time:.4f}秒 ({100 * iterate_time / total_time:.2f}%)")
-    print(f"      ├─ 总迭代次数: {NUM_ITERATIONS}次")
-    print(f"      ├─ 平均每次: {avg_iteration_time * 1000:.4f}毫秒")
-    print(f"      └─ 每秒迭代: {NUM_ITERATIONS / iterate_time:.2f}次")
+    print(f"\nALNS算法: {alns_time:.4f}秒 ({100 * alns_time / total_time:.2f}%)")
+    print(f"  ├─ 初始解生成: {init_time:.4f}秒")
+    print(f"  └─ ALNS迭代: {iterate_time:.4f}秒")
+    print(f"      ├─ 迭代次数: {NUM_ITERATIONS}")
+    print(f"      ├─ 平均/次: {avg_iteration_time * 1000:.4f}ms")
+    print(f"      └─ 速率: {NUM_ITERATIONS / iterate_time:.2f}次/秒")
 
-    print(f"\n结果可视化:")
-    print(f"  时间: {viz_time:.4f}秒")
-    print(f"  占比: {100 * viz_time / total_time:.2f}%")
-
-    print(f"\n{'=' * 60}")
-    print(f"总耗时: {total_time:.4f}秒")
+    print(f"\n结果可视化: {viz_time:.4f}秒 ({100 * viz_time / total_time:.2f}%)")
+    print(f"\n总耗时: {total_time:.4f}秒")
     print("=" * 60)
     print(f"\n所有图片已保存至文件夹: {OUTPUT_DIR}/")
     sys.stdout.flush()
 
 
 if __name__ == "__main__":
+    # 可选: 显示接受准则帮助信息
+    # if len(sys.argv) > 1 and sys.argv[1] == '--help-accept':
+    #     print(get_acceptance_info())
+    #     sys.exit(0)
+
     main()
