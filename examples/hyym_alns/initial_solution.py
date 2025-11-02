@@ -146,12 +146,14 @@ def calculate_hybrid_distance(customer_i, customer_j, coordinates, data,
 
 
 def adjust_eps_for_subclustering_v2(customer_ids, coordinates, data,
-                                    target_clusters=3, max_attempts=10):
+                                    target_clusters=3, max_attempts=10, rng=None):
     """
     ===== 新方案：使用纯欧式距离的DBSCAN =====
 
     自适应调整eps，以获得期望数量的子聚簇
     放弃混合距离，仅使用欧式距离以获得更好的分簇效果
+
+    当DBSCAN最终只产生1个聚簇时，根据target_clusters上下范围随机取值x，使用K-means++分成x类
 
     Parameters:
         customer_ids: 客户ID列表
@@ -159,6 +161,7 @@ def adjust_eps_for_subclustering_v2(customer_ids, coordinates, data,
         data: 问题数据
         target_clusters: 目标聚簇数量（约数）
         max_attempts: 最大尝试次数
+        rng: 随机数生成器
 
     Returns:
         optimal_eps: 优化后的eps值
@@ -205,6 +208,8 @@ def adjust_eps_for_subclustering_v2(customer_ids, coordinates, data,
     best_eps = None
     best_cluster_count = 1
     min_diff = float('inf')
+    results_log = []
+
 
     # ===== 快速DBSCAN测试 =====
     for eps in eps_candidates:
@@ -269,10 +274,43 @@ def adjust_eps_for_subclustering_v2(customer_ids, coordinates, data,
                 best_eps = eps
                 best_cluster_count = cluster_count
 
-    print(f"      [RESULT] Best eps={best_eps:.6f} produces {best_cluster_count} clusters")
+        # ===== 处理best_eps为None的情况 =====
+    if best_eps is None:
+        # 如果没有找到产生多于1个聚簇的eps，使用更激进的策略
+        print(f"      [WARNING] No eps found producing multiple clusters, using fallback strategy...")
+        best_eps = np.percentile(flat_distances, 15)  # 使用较小的百分位数
+        print(f"      [FALLBACK] Using eps={best_eps:.6f} (15th percentile)")
+    else:
+        print(f"      [RESULT] Best eps={best_eps:.6f} produces {best_cluster_count} clusters")
+
+        # ===== 关键改进：处理只产生1个聚簇的情况 =====
+    if best_cluster_count == 1:
+        print(f"      [FALLBACK] DBSCAN only produces 1 cluster, switching to K-means++")
+        print(
+            f"      [STRATEGY] Randomly selecting cluster count from range [{max(1, target_clusters - 1)}, {target_clusters + 1}]")
+
+        # 根据target_clusters上下随机取值
+        if rng is None:
+            rng = np.random.default_rng()
+
+        # 定义随机范围：target_clusters ± 1
+        min_clusters = max(2, target_clusters - 1)
+        max_clusters = target_clusters + 1
+        random_cluster_count = rng.integers(min_clusters, max_clusters + 1)
+
+        print(
+            f"      [RANDOM SELECTION] Using {random_cluster_count} clusters from range [{min_clusters}, {max_clusters}]")
+
+        # 使用K-means++进行聚类
+        coords_list = [coordinates[cid] for cid in customer_ids]
+        clusters = kmeans_clustering(customer_ids, coords_list, random_cluster_count, rng=rng)
+        noise = []
+
+        print(f"      [RESULT] K-means++ produced {len(clusters)} clusters")
+        return best_eps, clusters, noise
 
     # 如果还是找不到好的eps，使用更激进的策略
-    if best_eps is None or best_cluster_count == 1:
+    if best_eps is None:
         print(f"      [FALLBACK] No good eps found, using aggressive approach...")
         # 尝试更小的eps
         aggressive_eps = np.percentile(flat_distances, 15)
@@ -296,7 +334,6 @@ def adjust_eps_for_subclustering_v2(customer_ids, coordinates, data,
     print(f"      [VERIFICATION] Target: {target_clusters}, Actual: {actual_cluster_count}")
 
     return best_eps, clusters, noise
-
 
 def create_initial_solution_kmeans_dbscan(data, n_clusters_stage1=None,
                                           dbscan_eps=None, dbscan_min_samples=2,
@@ -352,7 +389,7 @@ def create_initial_solution_kmeans_dbscan(data, n_clusters_stage1=None,
 
     # Stage 2: DBSCAN clustering
     print("\nStage 2 (DBSCAN Sub-clustering):")
-    print("  ===== 注意：使用标准DBSCAN（纯欧式距离）而非混合DBSCAN =====")
+    print("  ===== 使用标准DBSCAN（纯欧式距离）+ 当聚类失败时回退到K-means++ =====")
 
     all_stage2_clusters = {}
     all_noise_points = []
@@ -376,7 +413,8 @@ def create_initial_solution_kmeans_dbscan(data, n_clusters_stage1=None,
                 cluster_customers,
                 cluster_coords,
                 data,
-                target_clusters=target_clusters
+                target_clusters=target_clusters,
+                rng=rng  # ← 传递rng参数
             )
 
             # 将结果添加到all_stage2_clusters
@@ -407,175 +445,9 @@ def create_initial_solution_kmeans_dbscan(data, n_clusters_stage1=None,
     print(f"\nInitial solution generation complete:")
     print(f"  Total routes: {len(all_routes)}")
     print(f"  Total customers: {sum(len(route) for route in all_routes)}")
-    print(f"  Clustering method: Standard DBSCAN (Euclidean distance only)")
+    print(f"  Clustering method: Standard DBSCAN (Euclidean distance only) + K-means++ fallback")
 
     return CvrpState(all_routes, data=data), cluster_info
-
-def adjust_eps_for_subclustering(customer_ids, coordinates, data,
-                                 spatial_weight=0.6, temporal_weight=0.4,
-                                 target_clusters=3, max_attempts=5):
-    """
-    自适应调整eps，以获得期望数量的子聚簇
-
-    Parameters:
-        customer_ids: 客户ID列表
-        coordinates: 坐标字典
-        data: 问题数据
-        spatial_weight: 空间权重
-        temporal_weight: 时间权重
-        target_clusters: 目标聚簇数量（约数）
-        max_attempts: 最大尝试次数
-
-    Returns:
-        optimal_eps: 优化后的eps值
-        clusters: 聚簇结果
-        noise: 噪声点
-    """
-    n_samples = len(customer_ids)
-
-    if n_samples < 4:
-        return None, {0: customer_ids}, []
-
-    print("      [EPS OPTIMIZATION] Computing distance matrix...")
-
-    # 计算距离矩阵
-    hybrid_distances = np.zeros((n_samples, n_samples))
-    for i in range(n_samples):
-        for j in range(i + 1, n_samples):
-            dist = calculate_hybrid_distance(
-                customer_ids[i], customer_ids[j],
-                coordinates, data,
-                spatial_weight=spatial_weight,
-                temporal_weight=temporal_weight
-            )
-            hybrid_distances[i, j] = dist
-            hybrid_distances[j, i] = dist
-
-    # 获取所有非零距离用于分析
-    flat_distances = hybrid_distances[np.triu_indices_from(hybrid_distances, k=1)]
-    flat_distances = flat_distances[flat_distances > 0]
-
-    if len(flat_distances) == 0:
-        print("      [WARNING] All distances are zero!")
-        return None, {0: customer_ids}, []
-
-    # ===== 改进的eps候选选择 =====
-    # 使用更宽的百分位范围以获得真正不同的eps值
-    percentiles = [20, 30, 40, 50, 60, 70, 80]  # 更多的候选
-    eps_candidates = np.percentile(flat_distances, percentiles)
-
-    print(f"      Distance statistics:")
-    print(f"        Min: {np.min(flat_distances):.6f}")
-    print(f"        Max: {np.max(flat_distances):.6f}")
-    print(f"        Mean: {np.mean(flat_distances):.6f}")
-    print(f"        Median: {np.median(flat_distances):.6f}")
-    print(f"        25th percentile: {np.percentile(flat_distances, 25):.6f}")
-    print(f"        75th percentile: {np.percentile(flat_distances, 75):.6f}")
-    print(f"      Testing {len(eps_candidates)} eps candidates...")
-
-    best_eps = None
-    best_cluster_count = 1
-    min_diff = float('inf')
-    results_log = []
-
-    # ===== 改进的快速DBSCAN测试 =====
-    for eps in eps_candidates:
-        labels = np.full(n_samples, -1, dtype=int)
-        cluster_id = 0
-
-        # 更严格的min_samples
-        min_samples = min(max(3, n_samples // 20), 5)  # 自适应min_samples
-
-        # 使用与真实DBSCAN相同的逻辑
-        for i in range(n_samples):
-            if labels[i] != -1:
-                continue
-
-            # 范围查询：找到邻域内所有点
-            neighbors = []
-            for j in range(n_samples):
-                if hybrid_distances[i, j] <= eps:
-                    neighbors.append(j)
-
-            # 检查是否为核心点
-            if len(neighbors) >= min_samples:  # 使用自适应min_samples
-                # 扩展聚簇
-                labels[i] = cluster_id
-
-                # BFS扩展
-                queue = list(neighbors)
-                processed = set([i])
-
-                while queue:
-                    current_idx = queue.pop(0)
-
-                    if current_idx in processed:
-                        continue
-                    processed.add(current_idx)
-
-                    if labels[current_idx] == -2:
-                        labels[current_idx] = cluster_id
-                    elif labels[current_idx] == -1:
-                        labels[current_idx] = cluster_id
-
-                        # 如果是核心点，继续扩展
-                        current_neighbors = []
-                        for k in range(n_samples):
-                            if hybrid_distances[current_idx, k] <= eps:
-                                current_neighbors.append(k)
-
-                        if len(current_neighbors) >= min_samples:
-                            for neighbor in current_neighbors:
-                                if neighbor not in processed:
-                                    queue.append(neighbor)
-
-                cluster_id += 1
-            else:
-                labels[i] = -2  # 噪声点
-
-        # 统计聚簇数
-        cluster_count = len(set(l for l in labels if l >= 0))
-        noise_count = sum(1 for l in labels if l == -2)
-
-        diff = abs(cluster_count - target_clusters)
-        results_log.append((eps, cluster_count, noise_count, diff))
-
-        print(f"        eps={eps:.6f} → {cluster_count} clusters, {noise_count} noise (diff={diff})")
-
-        # ===== 改进的最优值选择逻辑 =====
-        # 倾向于选择产生更多聚簇的eps（宁可多分也不要少分）
-        if cluster_count > 1:  # 优先选择能产生多个聚簇的
-            if diff < min_diff or (diff == min_diff and cluster_count > best_cluster_count):
-                min_diff = diff
-                best_eps = eps
-                best_cluster_count = cluster_count
-
-    print(f"      [RESULT] Best eps={best_eps:.6f} produces {best_cluster_count} clusters")
-
-    # 如果找不到好的eps，使用备选方案
-    if best_eps is None or best_cluster_count == 1:
-        print(f"      [WARNING] No good eps found, using 50th percentile as fallback")
-        best_eps = np.percentile(flat_distances, 50)
-        best_cluster_count = target_clusters  # 预期值
-
-    # ===== 使用最佳eps进行最终聚簇 =====
-    print(f"      [FINAL] Running dbscan_clustering_hybrid with eps={best_eps:.6f}...")
-    clusters, noise = dbscan_clustering_hybrid(
-        customer_ids, coordinates, data,
-        eps=best_eps, min_samples=2,
-        spatial_weight=spatial_weight,
-        temporal_weight=temporal_weight,
-        verbose=True
-    )
-
-    # 验证结果是否匹配
-    actual_cluster_count = len(clusters)
-    print(f"      [VERIFICATION] Expected: {best_cluster_count}, Actual: {actual_cluster_count}")
-
-    if actual_cluster_count != best_cluster_count:
-        print(f"      [WARNING] Cluster count mismatch!")
-
-    return best_eps, clusters, noise
 
 
 def dbscan_clustering_hybrid(customer_ids, coordinates, data, eps=None, min_samples=2,
@@ -726,9 +598,11 @@ def dbscan_clustering_hybrid(customer_ids, coordinates, data, eps=None, min_samp
 
 def adjust_eps_for_subclustering(customer_ids, coordinates, data,
                                  spatial_weight=0.6, temporal_weight=0.4,
-                                 target_clusters=3, max_attempts=5):
+                                 target_clusters=3, max_attempts=5, rng=None):
     """
     自适应调整eps，以获得期望数量的子聚簇
+
+    当最终只产生1个聚簇时，使用K-means++回退方案
 
     Parameters:
         customer_ids: 客户ID列表
@@ -738,6 +612,7 @@ def adjust_eps_for_subclustering(customer_ids, coordinates, data,
         temporal_weight: 时间权重
         target_clusters: 目标聚簇数量（约数）
         max_attempts: 最大尝试次数
+        rng: 随机数生成器
 
     Returns:
         optimal_eps: 优化后的eps值
@@ -772,8 +647,8 @@ def adjust_eps_for_subclustering(customer_ids, coordinates, data,
         print("      [WARNING] All distances are zero!")
         return None, {0: customer_ids}, []
 
-    # 计算百分位数候选eps值
-    percentiles = [40, 50, 60, 70, 80]  # 40th, 50th, 60th, 70th, 80th 百分位
+    # ===== 改进的eps候选选择 =====
+    percentiles = [20, 30, 40, 50, 60, 70, 80]
     eps_candidates = np.percentile(flat_distances, percentiles)
 
     print(f"      Distance statistics:")
@@ -781,6 +656,8 @@ def adjust_eps_for_subclustering(customer_ids, coordinates, data,
     print(f"        Max: {np.max(flat_distances):.6f}")
     print(f"        Mean: {np.mean(flat_distances):.6f}")
     print(f"        Median: {np.median(flat_distances):.6f}")
+    print(f"        25th percentile: {np.percentile(flat_distances, 25):.6f}")
+    print(f"        75th percentile: {np.percentile(flat_distances, 75):.6f}")
     print(f"      Testing {len(eps_candidates)} eps candidates...")
 
     best_eps = None
@@ -788,24 +665,27 @@ def adjust_eps_for_subclustering(customer_ids, coordinates, data,
     min_diff = float('inf')
     results_log = []
 
-    # ===== 改进的快速DBSCAN测试 =====
+    # ===== 快速DBSCAN测试 =====
     for eps in eps_candidates:
         labels = np.full(n_samples, -1, dtype=int)
         cluster_id = 0
+
+        # 更严格的min_samples
+        min_samples = min(max(3, n_samples // 20), 5)
 
         # 使用与真实DBSCAN相同的逻辑
         for i in range(n_samples):
             if labels[i] != -1:
                 continue
 
-            # 范围查询：找到邻域内所有点
+            # 范围查询
             neighbors = []
             for j in range(n_samples):
                 if hybrid_distances[i, j] <= eps:
                     neighbors.append(j)
 
             # 检查是否为核心点
-            if len(neighbors) >= 2:  # min_samples=2
+            if len(neighbors) >= min_samples:
                 # 扩展聚簇
                 labels[i] = cluster_id
 
@@ -831,7 +711,7 @@ def adjust_eps_for_subclustering(customer_ids, coordinates, data,
                             if hybrid_distances[current_idx, k] <= eps:
                                 current_neighbors.append(k)
 
-                        if len(current_neighbors) >= 2:
+                        if len(current_neighbors) >= min_samples:
                             for neighbor in current_neighbors:
                                 if neighbor not in processed:
                                     queue.append(neighbor)
@@ -849,36 +729,86 @@ def adjust_eps_for_subclustering(customer_ids, coordinates, data,
 
         print(f"        eps={eps:.6f} → {cluster_count} clusters, {noise_count} noise (diff={diff})")
 
-        if diff < min_diff:
-            min_diff = diff
-            best_eps = eps
-            best_cluster_count = cluster_count
+        # ===== 改进的最优值选择逻辑 =====
+        if cluster_count > 1:  # 优先选择能产生多个聚簇的
+            if diff < min_diff or (diff == min_diff and cluster_count > best_cluster_count):
+                min_diff = diff
+                best_eps = eps
+                best_cluster_count = cluster_count
 
-    print(f"      [RESULT] Best eps={best_eps:.6f} produces {best_cluster_count} clusters")
+        # ===== 处理best_eps为None的情况 =====
+    if best_eps is None:
+        # 如果没有找到产生多于1个聚簇的eps，使用更激进的策略
+        print(f"      [WARNING] No eps found producing multiple clusters, using fallback strategy...")
+        best_eps = np.percentile(flat_distances, 15)  # 使用较小的百分位数
+        print(f"      [FALLBACK] Using eps={best_eps:.6f} (15th percentile)")
+    else:
+        print(f"      [RESULT] Best eps={best_eps:.6f} produces {best_cluster_count} clusters")
+
+        # ===== 关键改进：如果最终只有1个聚簇或找不到好的eps =====
+    if best_cluster_count == 1 or best_eps is None:
+        print(f"      [FALLBACK] DBSCAN failed (only {best_cluster_count} cluster), switching to K-means++")
+        print(
+            f"      [STRATEGY] Randomly selecting cluster count from range [{max(1, target_clusters - 1)}, {target_clusters + 1}]")
+
+        # 根据target_clusters上下随机取值
+        if rng is None:
+            rng = np.random.default_rng()
+
+        # 定义随机范围：target_clusters ± 1
+        min_clusters = max(2, target_clusters - 4)
+        max_clusters = target_clusters + 4
+        random_cluster_count = rng.integers(min_clusters, max_clusters + 4)
+
+        print(
+            f"      [RANDOM SELECTION] Using {random_cluster_count} clusters from range [{min_clusters}, {max_clusters}]")
+
+        # 使用K-means++进行聚类
+        coords_list = [coordinates[cid] for cid in customer_ids]
+        clusters = kmeans_clustering(customer_ids, coords_list, random_cluster_count, rng=rng)
+        noise = []
+
+        print(f"      [RESULT] K-means++ produced {len(clusters)} clusters")
+        return best_eps, clusters, noise
 
     # ===== 使用最佳eps进行最终聚簇 =====
-    if best_eps:
-        print(f"      [FINAL] Running dbscan_clustering_hybrid with eps={best_eps:.6f}...")
-        clusters, noise = dbscan_clustering_hybrid(
-            customer_ids, coordinates, data,
-            eps=best_eps, min_samples=2,
-            spatial_weight=spatial_weight,
-            temporal_weight=temporal_weight,
-            verbose=True  # 启用详细输出以验证结果
-        )
+    print(f"      [FINAL] Running dbscan_clustering_hybrid with eps={best_eps:.6f}...")
+    clusters, noise = dbscan_clustering_hybrid(
+        customer_ids, coordinates, data,
+        eps=best_eps, min_samples=2,
+        spatial_weight=spatial_weight,
+        temporal_weight=temporal_weight,
+        verbose=True
+    )
 
-        # 验证结果是否匹配
-        actual_cluster_count = len(clusters)
-        print(f"      [VERIFICATION] Expected: {best_cluster_count}, Actual: {actual_cluster_count}")
+    # ===== 验证结果，如果只产生1个聚簇则回退 =====
+    actual_cluster_count = len(clusters)
+    print(f"      [VERIFICATION] Expected: {best_cluster_count}, Actual: {actual_cluster_count}")
 
-        if actual_cluster_count != best_cluster_count:
-            print(f"      [WARNING] Cluster count mismatch!")
-            print(f"        This may indicate eps was not properly applied in dbscan_clustering_hybrid")
+    if actual_cluster_count == 1:
+        print(f"      [FALLBACK AFTER DBSCAN] Final result is still 1 cluster, switching to K-means++")
+        print(
+            f"      [STRATEGY] Randomly selecting cluster count from range [{max(1, target_clusters - 1)}, {target_clusters + 1}]")
 
-        return best_eps, clusters, noise
-    else:
-        print(f"      [ERROR] No valid eps found!")
-        return None, {0: customer_ids}, []
+        # 根据target_clusters上下随机取值
+        if rng is None:
+            rng = np.random.default_rng()
+
+        min_clusters = max(2, target_clusters - 4)
+        max_clusters = target_clusters + 4
+        random_cluster_count = rng.integers(min_clusters, max_clusters + 1)
+
+        print(
+            f"      [RANDOM SELECTION] Using {random_cluster_count} clusters from range [{min_clusters}, {max_clusters}]")
+
+        # 使用K-means++进行聚类
+        coords_list = [coordinates[cid] for cid in customer_ids]
+        clusters = kmeans_clustering(customer_ids, coords_list, random_cluster_count, rng=rng)
+        noise = []
+
+        print(f"      [RESULT] K-means++ produced {len(clusters)} clusters")
+
+    return best_eps, clusters, noise
 
 
 def dbscan_clustering(customer_ids, coordinates, eps=None, min_samples=2):
@@ -1342,7 +1272,7 @@ def create_initial_solution_kmeans_dbscan(data, n_clusters_stage1=None,
             # 选择使用混合或原始DBSCAN
             if actual_use_hybrid:
                 # 使用自适应eps找到更多子聚簇
-                target_clusters = max(2, min(8, cluster_size // 10))  # 改进目标计算
+                target_clusters = max(2, min(8, cluster_size // 10))
 
                 print(f"    Target sub-clusters: {target_clusters}")
 
@@ -1353,7 +1283,8 @@ def create_initial_solution_kmeans_dbscan(data, n_clusters_stage1=None,
                     spatial_weight=spatial_weight,
                     temporal_weight=temporal_weight,
                     target_clusters=target_clusters,
-                    max_attempts=5
+                    max_attempts=5,
+                    rng=rng  # ← 传递rng参数
                 )
 
                 # ===== 验证结果 =====
@@ -1389,7 +1320,6 @@ def create_initial_solution_kmeans_dbscan(data, n_clusters_stage1=None,
     all_routes = []
     for cluster_id, customers in all_stage2_clusters.items():
         stage1_id = cluster_id[0]
-        # 计算Stage 1聚簇的中心作为局部depot
         stage1_center_coords = tuple(
             np.mean([customer_coords[c] for c in stage1_clusters[stage1_id]], axis=0)
         )
@@ -1402,8 +1332,7 @@ def create_initial_solution_kmeans_dbscan(data, n_clusters_stage1=None,
     print(f"\nInitial solution generation complete:")
     print(f"  Total routes: {len(all_routes)}")
     print(f"  Total customers: {sum(len(route) for route in all_routes)}")
-    print(
-        f"  Clustering method: {'Hybrid DBSCAN (spatial+temporal)' if actual_use_hybrid else 'Standard DBSCAN (spatial only)'}")
+    print(f"  Clustering method: {'Hybrid DBSCAN (spatial+temporal) + K-means++ fallback' if actual_use_hybrid else 'Standard DBSCAN (spatial only)'}")
 
     return CvrpState(all_routes, data=data), cluster_info
 

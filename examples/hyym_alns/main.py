@@ -6,6 +6,8 @@ import numpy as np
 
 from config import *
 from data_loader import load_instance, load_best_solution
+from examples.hyym_alns.convergence_analyzer import ConvergenceAnalyzer, plot_convergence_curves, \
+    plot_convergence_summary, print_convergence_report
 from examples.hyym_alns.two_stage_router_plan import TwoStageALNSRouter
 from operators import random_removal, string_removal, greedy_repair
 from initial_solution import InitialSolutionGenerator
@@ -305,7 +307,82 @@ def main():
 
     sys.stdout.flush()
 
-    # 8. Visualize results
+    # ============================================================================
+    # 新增：8. ALNS 收敛性分析 (可选功能)
+    # ============================================================================
+    convergence_time = 0
+
+    # 检查是否启用收敛性分析
+    if ENABLE_CONVERGENCE_ANALYSIS and CONVERGENCE_NUM_RUNS > 0:
+        print("\n" + "=" * 70)
+        print("ALNS Convergence Analysis")
+        print("=" * 70)
+        sys.stdout.flush()
+
+        convergence_start = time.time()
+
+        try:
+            # 初始化收敛分析器
+            analyzer = ConvergenceAnalyzer(
+                data, [random_removal, string_removal], [greedy_repair],
+                seed=SEED
+            )
+
+            # 定义要测试的迭代次数（对数间隔）
+            base_iters = NUM_ITERATIONS_STAGE2
+            iteration_numbers = [
+                max(10, base_iters // 50),
+                max(20, base_iters // 25),
+                max(50, base_iters // 10),
+                max(100, base_iters // 5),
+                max(200, base_iters // 2),
+                base_iters
+            ]
+            # 去重并排序
+            iteration_numbers = sorted(list(set(iteration_numbers)))
+
+            print(f"Testing convergence with iteration counts: {iteration_numbers}")
+            print(f"Each configuration will be run {CONVERGENCE_NUM_RUNS} times")
+            print(
+                f"Estimated additional time: ~{len(iteration_numbers) * CONVERGENCE_NUM_RUNS * (routing_time / NUM_ITERATIONS_STAGE2):.1f}s")
+            sys.stdout.flush()
+
+            # 执行收敛性分析
+            convergence_data = analyzer.analyze_convergence(
+                stage1_clusters=cluster_info['stage1'],
+                stage2_clusters=cluster_info['stage2'],
+                iteration_numbers=iteration_numbers,
+                acceptance_criterion=ACCEPTANCE_CRITERION,
+                num_runs=CONVERGENCE_NUM_RUNS,
+                verbose=True
+            )
+
+            convergence_time = time.time() - convergence_start
+
+            # 绘制收敛曲线图
+            print("\nGenerating convergence plots...")
+            plot_convergence_curves(convergence_data, output_dir=OUTPUT_DIR)
+            plot_convergence_summary(convergence_data, output_dir=OUTPUT_DIR)
+
+            # 打印收敛分析报告
+            print_convergence_report(convergence_data)
+
+            sys.stdout.flush()
+
+        except Exception as e:
+            print(f"\n[WARNING] Convergence analysis failed: {e}")
+            import traceback
+            traceback.print_exc()
+            sys.stdout.flush()
+    else:
+        if not ENABLE_CONVERGENCE_ANALYSIS:
+            print("\n(Convergence analysis disabled in config)")
+        elif CONVERGENCE_NUM_RUNS <= 0:
+            print("\n(Convergence analysis skipped: CONVERGENCE_NUM_RUNS <= 0)")
+
+    # ============================================================================
+    # 9. Visualize results (原来的第8步，现在是第9步)
+    # ============================================================================
     print("\n" + "=" * 70)
     print("Generating visualizations")
     print("=" * 70)
@@ -383,7 +460,9 @@ def main():
 
     sys.stdout.flush()
 
-    # 9. Print timing summary
+    # ============================================================================
+    # 10. Print timing summary (原来的第9步，现在是第10步)
+    # ============================================================================
     total_time = time.time() - start_time
 
     print("\n" + "=" * 70)

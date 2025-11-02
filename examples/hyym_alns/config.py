@@ -4,8 +4,8 @@ Configuration file for two-stage ALNS routing optimization
 """
 
 # Problem instance configuration
-INSTANCE_PATH = "../data/instances/XML100_1111_02.vrp"
-# INSTANCE_PATH = "../data/genData/XML1000_1111_02.vrp"
+# INSTANCE_PATH = "../data/instances/XML100_1111_02.vrp"
+INSTANCE_PATH = "../data/genData/XML1000_1111_02.vrp"
 SOLUTION_PATH = "../data/solutions/XML100_1111_01.sol"
 
 # Output configuration
@@ -35,7 +35,7 @@ SEED = 42
 NUM_ITERATIONS_STAGE1 = 50
 
 # Stage 2 ALNS iterations per cluster (intra-cluster routing)
-NUM_ITERATIONS_STAGE2 = 30
+NUM_ITERATIONS_STAGE2 = 400
 
 
 
@@ -97,3 +97,24 @@ NUM_ITERATIONS = NUM_ITERATIONS_STAGE1 + NUM_ITERATIONS_STAGE2 * 5  # Approximat
 
 # Legacy configuration parameters (kept for compatibility)
 PLOT_CLUSTERING = True
+
+
+# ==================== ALNS Convergence Analysis Parameters ====================
+"""
+ALNS收敛性分析配置
+用于测试不同迭代次数对最优解质量的影响
+"""
+
+# 收敛性分析中每个迭代配置的重复运行次数
+# - 增加此值可以获得更稳定的统计结果（但计算时间增加）
+# - 推荐值: 2-5
+# - 如果禁用收敛分析，设置为0
+CONVERGENCE_NUM_RUNS = 2
+
+"""
+启用收敛性分析标志
+如果设置为True，程序会在两阶段优化后进行额外的收敛性分析
+测试多个迭代次数配置，生成收敛曲线图
+注：这会显著增加程序执行时间
+"""
+ENABLE_CONVERGENCE_ANALYSIS = True
