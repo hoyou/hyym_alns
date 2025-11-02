@@ -31,6 +31,14 @@ class CvrpState:
                 return route
         raise ValueError(f"Customer {customer} not found in any route")
 
+    def is_assigned(self, customer):
+        """检查客户是否已分配到某条路线"""
+        return any(customer in route for route in self.routes)
+
+    def is_unassigned(self, customer):
+        """检查客户是否在未分配列表中"""
+        return customer in self.unassigned
+
     @staticmethod
     def route_cost(route, data):
         """计算单条路径的成本"""

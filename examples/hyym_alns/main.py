@@ -1,187 +1,370 @@
 import time
 import os
 import sys
+
+import numpy as np
+
 from config import *
 from data_loader import load_instance, load_best_solution
+from examples.hyym_alns.two_stage_router_plan import TwoStageALNSRouter
 from operators import random_removal, string_removal, greedy_repair
-from visualization import plot_solution, plot_objectives, plot_clustering
-from alns_runner import run_alns
-from acceptance_criteria import get_acceptance_info
+from initial_solution import InitialSolutionGenerator
+from visualization import (
+    plot_solution, plot_stage1_dijkstra, plot_stage2_alns,
+    plot_clustering, plot_objectives, plot_combined_two_stage, plot_integrated_two_stage
+)
+from cvrp_state import CvrpState
+
+# ==================== DBSCAN Clustering Parameters ====================
+# 第二阶段: DBSCAN聚类参数配置
+# DBSCAN用于在各Stage 1聚簇内进行密度聚类，进一步划分成子聚簇
+
+# DBSCAN邻域半径策略说明:
+#
+# eps参数决定了DBSCAN的邻域范围大小，直接影响聚簇的粒度:
+#   - eps过小: 聚簇过多，可能导致计算复杂度增加
+#   - eps过大: 聚簇过少，可能失去局部优化的机会
+#   - eps合适: 既能发现密集区域，又能保持合理的子聚簇数量
+#
+# 三种选择策略:
+#   1. None (推荐) - 自动计算: eps = mean(最近邻距离) * 1.5
+#      适用: 大多数VRP问题，能自适应不同规模的数据
+#
+#   2. 手动设置 (基于问题规模) - 固定值策略
+#      - 小规模问题 (< 50客户): eps = 1.0 - 2.0
+#      - 中规模问题 (50-200客户): eps = 2.0 - 5.0
+#      - 大规模问题 (> 200客户): eps = 5.0 - 15.0
+#
+#   3. 动态计算 (根据数据特征) - 建议方式
+#      eps = calculate_optimal_eps(coordinates)
+#
+# 当前配置说明:
+#   - DBSCAN_EPS = None: 使用自动计算策略
+#     * 计算所有点到最近邻的距离
+#     * 取平均值乘以1.5作为eps
+#     * 自动适应不同规模和分布的数据
+#
+#   - DBSCAN_MIN_SAMPLES = 10: 核心点的最小邻居数
+#     * 点拥有至少10个邻居才被认为是核心点
+#     * 较大的值(5-15)能产生更多较小的高密度聚簇
+#     * 较小的值(2-5)会产生较少的大聚簇
+
+DBSCAN_EPS = None
+"""
+DBSCAN邻域半径参数
+- None: 自动计算 (推荐) = mean(nearest_distances) * 1.5
+- 其他: 手动指定的固定值
+  * 小规模(< 50客户): 1.0-2.0
+  * 中规模(50-200客户): 2.0-5.0
+  * 大规模(> 200客户): 5.0-15.0
+
+自动计算会在初始解生成时打印实际使用的eps值供参考
+"""
+
+DBSCAN_MIN_SAMPLES = 10
+"""
+DBSCAN核心点的最小邻居数
+- 点必须有至少MIN_SAMPLES个邻居才被认为是核心点
+- 建议值: 5-15 (与min_samples=10平衡聚簇数量)
+- 较大值: 更少、更大的聚簇
+- 较小值: 更多、更小的聚簇
+"""
+
+
+# ==================== DBSCAN EPS自适应计算函数 ====================
+def calculate_adaptive_dbscan_eps(coordinates, min_samples=10, strategy='auto'):
+    """
+    自适应计算DBSCAN的eps参数
+
+    Parameters:
+        coordinates: list of (x, y) tuples - 客户坐标
+        min_samples: DBSCAN最小邻居数
+        strategy: 计算策略
+            - 'auto': 基于平均最近邻距离 (默认)
+            - 'median': 基于中位数最近邻距离 (稳健)
+            - 'percentile': 基于百分位数 (自定义)
+
+    Returns:
+        eps: 推荐的eps值
+
+    示例用法:
+        # 在config.py中使用
+        n_customers = len(data['node_coord']) - 1  # 除去depot
+        if n_customers > 0:
+            coords = [data['node_coord'][i] for i in range(1, n_customers + 1)]
+            DBSCAN_EPS = calculate_adaptive_dbscan_eps(coords, DBSCAN_MIN_SAMPLES)
+    """
+    import numpy as np
+
+    if len(coordinates) < min_samples:
+        return 1.0  # 返回默认值
+
+    # 计算每个点到最近邻的距离
+    nearest_distances = []
+    for i in range(len(coordinates)):
+        min_dist = float('inf')
+        for j in range(len(coordinates)):
+            if i != j:
+                dist = np.sqrt((coordinates[i][0] - coordinates[j][0]) ** 2 +
+                               (coordinates[i][1] - coordinates[j][1]) ** 2)
+                if dist < min_dist:
+                    min_dist = dist
+        nearest_distances.append(min_dist)
+
+    nearest_distances = sorted(nearest_distances)
+    avg_nearest = np.mean(nearest_distances)
+
+    if strategy == 'auto':
+        # 默认策略: 平均值 * 1.5
+        eps = avg_nearest * 1.5
+    elif strategy == 'median':
+        # 中位数策略: 更稳健，不受异常值影响
+        eps = np.median(nearest_distances) * 1.5
+    elif strategy == 'percentile':
+        # 百分位数策略: 保守方案，选择第90百分位
+        eps = np.percentile(nearest_distances, 90)
+    else:
+        eps = avg_nearest * 1.5
+
+    return round(eps, 2)
 
 
 def main():
-    # 创建输出文件夹
+    """Main execution function"""
+
     if not os.path.exists(OUTPUT_DIR):
         os.makedirs(OUTPUT_DIR)
-        print(f"创建输出文件夹: {OUTPUT_DIR}")
+        print(f"Created output directory: {OUTPUT_DIR}")
 
     start_time = time.time()
 
-    # 1. 加载数据
-    print("=" * 60)
-    print("开始加载数据...")
+    # 1. Load data
+    print("=" * 70)
+    print("Loading problem instance")
+    print("=" * 70)
     sys.stdout.flush()
+
     data_start = time.time()
     data = load_instance(INSTANCE_PATH)
+    data_time = time.time() - data_start
 
-    # 根据配置决定是否加载最佳已知解
+    print(f"Data loaded, time: {data_time:.2f}s")
+    print(f"Problem size: {data['dimension']} nodes")
+    sys.stdout.flush()
+
+    # 2. Load best known solution (if enabled)
     bks = None
     use_bks = USE_BEST_KNOWN_SOLUTION
+
     if use_bks:
         try:
             bks = load_best_solution(SOLUTION_PATH)
-            print(f"已加载最佳已知解,目标值: {bks.cost}")
+            print(f"Best known solution loaded: {bks.cost:.2f}")
         except Exception as e:
-            print(f"警告: 无法加载最佳已知解 - {e}")
-            print("将继续运行但不进行与BKS的比较")
+            print(f"Warning: Could not load best known solution - {e}")
             use_bks = False
-    else:
-        print("根据配置,跳过加载最佳已知解")
 
-    data_time = time.time() - data_start
-    print(f"数据加载完成,耗时: {data_time:.2f}秒")
     sys.stdout.flush()
 
-    # 2. 可视化最佳已知解(如果启用)
-    plot_time = 0
-    if use_bks and PLOT_BEST_SOLUTION and bks is not None:
-        print("\n" + "=" * 60)
-        print("绘制最佳已知解...")
-        sys.stdout.flush()
-        plot_start = time.time()
-        from cvrp_state import CvrpState
-        best_state = CvrpState(bks.routes, data=data)
-        plot_solution(best_state, data, "Best known solution",
-                      save_path=SAVE_BEST_SOLUTION_PATH, show=False)
-        plot_time = time.time() - plot_start
-        print(f"最佳已知解绘制完成,耗时: {plot_time:.2f}秒")
-        sys.stdout.flush()
-
-    # 3. 选择算子(可灵活组合)
-    destroy_operators = [random_removal, string_removal]
-    repair_operators = [greedy_repair]
-
-    # 4. 运行ALNS
-    print("\n" + "=" * 60)
-    init_method = "K-means++/DBSCAN聚类" if USE_KMEANS_DBSCAN_INIT else "传统最近邻"
-    print(f"ALNS配置:")
-    print(f"  迭代次数: {NUM_ITERATIONS}")
-    print(f"  初始解方法: {init_method}")
-    print(f"  接受准则: {ACCEPTANCE_CRITERION}")
-
-    if USE_KMEANS_DBSCAN_INIT:
-        stage1_info = f"{N_CLUSTERS_STAGE1}" if N_CLUSTERS_STAGE1 else "自动"
-        dbscan_info = f"eps={DBSCAN_EPS}" if DBSCAN_EPS else "自动"
-        print(f"  聚类配置:")
-        print(f"    - 第一阶段(K-means++): {stage1_info}")
-        print(f"    - 第二阶段(DBSCAN): {dbscan_info}, min_samples={DBSCAN_MIN_SAMPLES}")
+    # 3. Generate initial solution
+    print("\n" + "=" * 70)
+    print("Generating initial solution")
+    print("=" * 70)
     sys.stdout.flush()
 
-    alns_start = time.time()
+    init_method = "K-means++/DBSCAN" if USE_KMEANS_DBSCAN_INIT else "Nearest Neighbor"
+    print(f"Initialization method: {init_method}")
 
-    # 获取接受准则参数
-    accept_params = ACCEPTANCE_PARAMS.get(ACCEPTANCE_CRITERION, {})
+    # 根据DBSCAN_EPS配置选择合适的eps值
+    dbscan_eps_actual = DBSCAN_EPS
+    # 自动计算eps的完整流程
+    if dbscan_eps_actual is None:
+        customer_coords = [data["node_coord"][i] for i in range(1, data["dimension"])]
+        dbscan_eps_actual = calculate_adaptive_dbscan_eps(
+            customer_coords,
+            min_samples=DBSCAN_MIN_SAMPLES,
+            strategy='auto'  # 可选: 'median', 'percentile'
+        )
 
-    result, initial_solution, init_time, iterate_time, cluster_info = run_alns(
-        data,
-        destroy_operators,
-        repair_operators,
-        SEED,
-        NUM_ITERATIONS,
-        use_kmeans_dbscan_init=USE_KMEANS_DBSCAN_INIT,
+    init_start = time.time()
+
+    initial_solution, cluster_info = InitialSolutionGenerator.create(
+        strategy='kmeans_dbscan' if USE_KMEANS_DBSCAN_INIT else 'nearest_neighbor',
+        data=data,
         n_clusters_stage1=N_CLUSTERS_STAGE1,
-        dbscan_eps=DBSCAN_EPS,
+        dbscan_eps=dbscan_eps_actual,
         dbscan_min_samples=DBSCAN_MIN_SAMPLES,
-        acceptance_criterion=ACCEPTANCE_CRITERION,
-        acceptance_params=accept_params
+        seed=SEED
     )
-    alns_time = time.time() - alns_start
 
-    print(f"\nALNS算法运行完成,总耗时: {alns_time:.2f}秒")
-    print(f"  - 初始解生成耗时: {init_time:.4f}秒")
-    print(f"  - ALNS迭代耗时: {iterate_time:.2f}秒")
+    init_time = time.time() - init_start
+    initial_cost = initial_solution.objective()
+
+    print(f"Initial solution cost: {initial_cost:.2f}")
+    print(f"Number of routes: {len(initial_solution.routes)}")
+    print(f"Generation time: {init_time:.2f}s")
     sys.stdout.flush()
 
-    # 5. 结果分析
-    print("\n" + "=" * 60)
-    print("结果分析:")
-    best_solution = result.best_state
-    initial_obj = initial_solution.objective()
-    best_obj = best_solution.objective()
-    improvement = 100 * (initial_obj - best_obj) / initial_obj
+    # 4. Visualize clustering
+    if USE_KMEANS_DBSCAN_INIT and PLOT_INITIAL_SOLUTION:
+        print("\nVisualizing clustering...")
+        plot_clustering(data, cluster_info,
+                       save_path=f"{OUTPUT_DIR}/clustering_visualization.png", show=False)
 
-    print(f"  初始解目标值: {initial_obj:.2f}")
-    print(f"  最佳启发式解目标值: {best_obj:.2f}")
-    print(f"  改进率: {improvement:.2f}%")
+    # 5. Visualize initial solution
+    if PLOT_INITIAL_SOLUTION:
+        print("Visualizing initial solution...")
+        plot_solution(initial_solution, data, "Initial Solution",
+                     save_path=f"{OUTPUT_DIR}/initial_solution.png", show=False)
+
+    # 6. Run two-stage routing
+    print("\n" + "=" * 70)
+    print("Two-Stage Routing Optimization")
+    print("=" * 70)
+    sys.stdout.flush()
+
+    router = TwoStageALNSRouter(
+        data, [random_removal, string_removal], [greedy_repair],
+        seed=SEED
+    )
+
+    routing_start = time.time()
+
+    final_routes, routing_info = router.run(
+        stage1_clusters=cluster_info['stage1'],
+        stage2_clusters=cluster_info['stage2'],
+        dbscan_noise=cluster_info.get('noise', None),
+        num_iterations_stage2=NUM_ITERATIONS_STAGE2,
+        acceptance_criterion=ACCEPTANCE_CRITERION,
+        verbose=True
+    )
+
+    routing_time = time.time() - routing_start
+
+    # Create final optimized solution
+    final_solution = CvrpState(final_routes, data=data)
+    final_cost = final_solution.objective()
+
+    sys.stdout.flush()
+
+    # 7. Results analysis
+    print("\n" + "=" * 70)
+    print("Results Analysis")
+    print("=" * 70)
+
+    total_improvement = 100 * (initial_cost - final_cost) / initial_cost
+    print(f"Initial solution cost: {initial_cost:.2f}")
+    print(f"Final solution cost: {final_cost:.2f}")
+    print(f"Total improvement: {total_improvement:.2f}%")
 
     if use_bks and bks is not None:
-        pct_diff = 100 * (best_obj - bks.cost) / bks.cost
-        initial_diff = 100 * (initial_obj - bks.cost) / bks.cost
-        print(f"  初始解与最优解差距: {initial_diff:.2f}%")
-        print(f"  最终解与最优解差距: {pct_diff:.2f}% (最优解: {bks.cost})")
-    else:
-        print(f"  (未提供最佳已知解,无法计算差距)")
+        gap_initial = 100 * (initial_cost - bks.cost) / bks.cost
+        gap_final = 100 * (final_cost - bks.cost) / bks.cost
+        print(f"\nBest known solution: {bks.cost:.2f}")
+        print(f"Initial gap: {gap_initial:.2f}%")
+        print(f"Final gap: {gap_final:.2f}%")
+
     sys.stdout.flush()
 
-    # 6. 可视化结果
-    print("\n" + "=" * 60)
-    print("绘制结果图表...")
-    sys.stdout.flush()
+    # 8. Visualize results
+    print("\n" + "=" * 70)
+    print("Generating visualizations")
+    print("=" * 70)
+
     viz_start = time.time()
 
-    # 6.1 绘制聚类结果(如果使用聚类)
-    if USE_KMEANS_DBSCAN_INIT and cluster_info:
-        cluster_path = f"{OUTPUT_DIR}/clustering_visualization.png"
-        plot_clustering(data, cluster_info, save_path=cluster_path, show=False)
+    # Visualize Stage 1 Dijkstra
+    print("Visualizing Stage 1 (Dijkstra algorithm)...")
+    plot_stage1_dijkstra(
+        routing_info['stage1_centers'],
+        data,
+        save_path=f"{OUTPUT_DIR}/stage1_dijkstra_routes.png",
+        show=False
+    )
 
-    # 6.2 绘制初始解
-    if PLOT_INITIAL_SOLUTION:
-        init_title = f"Initial solution ({'K-means++/DBSCAN' if USE_KMEANS_DBSCAN_INIT else 'Nearest Neighbor'})"
-        plot_solution(initial_solution, data, init_title,
-                      save_path=SAVE_INITIAL_SOLUTION_PATH, show=False)
+    # Calculate stage 2 cluster centers
+    stage2_centers_by_cluster = {}
+    for stage1_id in cluster_info['stage1'].keys():
+        stage2_centers_by_cluster[stage1_id] = []
 
-    # 6.3 绘制目标函数曲线
-    plot_objectives(result, save_path=SAVE_OBJECTIVES_PATH, show=False)
+        for (s1_id, s2_id), customers in cluster_info['stage2'].items():
+            if s1_id == stage1_id:
+                # Calculate center of this stage 2 cluster
+                coords = np.array([data["node_coord"][c] for c in customers])
+                center = tuple(np.mean(coords, axis=0))
+                stage2_centers_by_cluster[stage1_id].append(center)
 
-    # 6.4 绘制最终解
-    plot_solution(best_solution, data, "ALNS optimized solution",
-                  save_path=SAVE_FINAL_SOLUTION_PATH, show=False)
+    # Visualize Stage 2 Nearest Neighbor
+    print("Visualizing Stage 2 (Nearest Neighbor intra-cluster)...")
+    plot_stage2_alns(
+        routing_info['stage2_routes'],
+        routing_info['stage1_centers'],
+        stage2_centers_by_cluster,
+        data,
+        cluster_info=cluster_info,
+        save_path=f"{OUTPUT_DIR}/stage2_alns_routes.png",
+        show=False
+    )
+
+
+    # Visualize Stage 1 and Stage 2 combined
+    print("Visualizing combined two-stage routing...")
+    plot_combined_two_stage(
+        routing_info['stage2_routes'],
+        routing_info['stage1_centers'],
+        data,
+        cluster_info=cluster_info,
+        save_path=f"{OUTPUT_DIR}/combined_two_stage_routing.png",
+        show=False
+    )
+
+    # Visualize integrated two-stage routing in single figure
+    print("Visualizing integrated two-stage routing...")
+    plot_integrated_two_stage(
+        routing_info['stage2_routes'],
+        routing_info['stage1_centers'],
+        data,
+        cluster_info=cluster_info,
+        save_path=f"{OUTPUT_DIR}/integrated_two_stage_routing.png",
+        show=False
+    )
+
+    # Visualize final solution
+    # print("Visualizing final solution...")
+    # plot_solution(final_solution, data, "Final Two-Stage Routing Solution",
+    #               save_path=f"{OUTPUT_DIR}/final_solution.png", show=False)
 
     viz_time = time.time() - viz_start
-    print(f"结果图表绘制完成,耗时: {viz_time:.2f}秒")
+    print(f"Visualization time: {viz_time:.2f}s")
+
     sys.stdout.flush()
 
-    # 总耗时统计
+    viz_time = time.time() - viz_start
+    print(f"Visualization time: {viz_time:.2f}s")
+
+    sys.stdout.flush()
+
+    # 9. Print timing summary
     total_time = time.time() - start_time
-    avg_iteration_time = iterate_time / NUM_ITERATIONS if NUM_ITERATIONS > 0 else 0
 
-    print("\n" + "=" * 60)
-    print("=" * 60)
-    print("耗时统计详细汇总:")
-    print("=" * 60)
-    print(f"数据加载: {data_time:.4f}秒 ({100 * data_time / total_time:.2f}%)")
+    print("\n" + "=" * 70)
+    print("Timing Summary")
+    print("=" * 70)
+    print(f"Data loading: {data_time:.2f}s ({100 * data_time / total_time:.1f}%)")
+    print(f"Initial solution: {init_time:.2f}s ({100 * init_time / total_time:.1f}%)")
+    print(f"Two-stage routing: {routing_time:.2f}s ({100 * routing_time / total_time:.1f}%)")
+    print(f"Visualization: {viz_time:.2f}s ({100 * viz_time / total_time:.1f}%)")
+    print(f"\nTotal time: {total_time:.2f}s")
+    print("=" * 70)
 
-    if use_bks and PLOT_BEST_SOLUTION and bks is not None:
-        print(f"最佳解绘制: {plot_time:.4f}秒 ({100 * plot_time / total_time:.2f}%)")
-
-    print(f"\nALNS算法: {alns_time:.4f}秒 ({100 * alns_time / total_time:.2f}%)")
-    print(f"  ├─ 初始解生成: {init_time:.4f}秒")
-    print(f"  └─ ALNS迭代: {iterate_time:.4f}秒")
-    print(f"      ├─ 迭代次数: {NUM_ITERATIONS}")
-    print(f"      ├─ 平均/次: {avg_iteration_time * 1000:.4f}ms")
-    print(f"      └─ 速率: {NUM_ITERATIONS / iterate_time:.2f}次/秒")
-
-    print(f"\n结果可视化: {viz_time:.4f}秒 ({100 * viz_time / total_time:.2f}%)")
-    print(f"\n总耗时: {total_time:.4f}秒")
-    print("=" * 60)
-    print(f"\n所有图片已保存至文件夹: {OUTPUT_DIR}/")
+    print(f"\nAll visualizations saved to: {OUTPUT_DIR}/")
+    print("  - clustering_visualization.png: K-means++ and DBSCAN clustering")
+    print("  - initial_solution.png: Initial greedy solution")
+    print("  - stage1_dijkstra_routes.png: Stage 1 routes (depot to cluster centers)")
+    print("  - stage2_alns_routes.png: Stage 2 routes (intra-cluster ALNS optimization)")
+    print("  - final_solution.png: Final optimized solution")
     sys.stdout.flush()
 
 
 if __name__ == "__main__":
-    # 可选: 显示接受准则帮助信息
-    # if len(sys.argv) > 1 and sys.argv[1] == '--help-accept':
-    #     print(get_acceptance_info())
-    #     sys.exit(0)
-
     main()
