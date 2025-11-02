@@ -4,8 +4,8 @@ Configuration file for two-stage ALNS routing optimization
 """
 
 # Problem instance configuration
-# INSTANCE_PATH = "../data/instances/XML100_1111_02.vrp"
-INSTANCE_PATH = "../data/genData/XML1000_1111_02.vrp"
+INSTANCE_PATH = "../data/instances/XML100_1111_02.vrp"
+# INSTANCE_PATH = "../data/genData/XML1000_1111_02.vrp"
 SOLUTION_PATH = "../data/solutions/XML100_1111_01.sol"
 
 # Output configuration
@@ -58,6 +58,30 @@ N_CLUSTERS_STAGE1 = 10  # 第一阶段聚类数量 (None: 自动计算为sqrt(�
 # 第二阶段: DBSCAN聚类参数
 DBSCAN_EPS = None  # DBSCAN邻域半径 (None: 自动计算)
 DBSCAN_MIN_SAMPLES = 10  # DBSCAN核心点最小邻居数
+
+
+
+# ==================== 混合DBSCAN配置 ====================
+# Stage 2 DBSCAN聚类配置
+
+# 是否启用混合DBSCAN（同时考虑空间距离和时间相似性）
+USE_HYBRID_DBSCAN = True
+
+# 空间距离（欧式）的权重 (0.0-1.0)
+# ===== 改进：调整权重配置 =====
+# 选项1：平衡配置（默认）
+HYBRID_SPATIAL_WEIGHT = 0.5
+
+# 时间相似性（DTW）的权重 (0.0-1.0)
+HYBRID_TEMPORAL_WEIGHT = 0.5
+
+# 如果想要更多空间聚类，使用：
+# HYBRID_SPATIAL_WEIGHT = 0.7
+# HYBRID_TEMPORAL_WEIGHT = 0.3
+
+# 如果想要更多时间相似性聚类，使用：
+# HYBRID_SPATIAL_WEIGHT = 0.3
+# HYBRID_TEMPORAL_WEIGHT = 0.7
 
 # Acceptance criterion
 ACCEPTANCE_CRITERION = 'record_to_record'

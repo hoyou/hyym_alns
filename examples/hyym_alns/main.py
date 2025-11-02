@@ -146,6 +146,19 @@ def main():
 
     data_start = time.time()
     data = load_instance(INSTANCE_PATH)
+
+    # ========== 新增：添加时间窗口 ==========
+    # 为每个客户随机生成READY_TIME和DUE_DATE
+    from data_loader import add_time_windows, get_time_window_info
+
+    data = add_time_windows(
+        data,
+        seed=SEED,  # 使用相同的seed保证可重复性
+        ready_time_range=(0, 800),  # READY_TIME范围: 0-800
+        due_date_buffer=100,  # DUE_DATE缓冲时间范围
+        service_time_range=(10, 30)  # 服务时间范围: 10-30
+    )
+
     data_time = time.time() - data_start
 
     print(f"Data loaded, time: {data_time:.2f}s")
@@ -194,7 +207,10 @@ def main():
         n_clusters_stage1=N_CLUSTERS_STAGE1,
         dbscan_eps=dbscan_eps_actual,
         dbscan_min_samples=DBSCAN_MIN_SAMPLES,
-        seed=SEED
+        seed=SEED,
+        use_hybrid_dbscan=True,  # ← 添加这一行启用混合DBSCAN
+        spatial_weight = 0.6,  # ← 空间距离权重 (60%)
+        temporal_weight = 0.4  # ← 时间相似性权重 (40%)
     )
 
     init_time = time.time() - init_start
@@ -252,17 +268,40 @@ def main():
     print("Results Analysis")
     print("=" * 70)
 
-    total_improvement = 100 * (initial_cost - final_cost) / initial_cost
-    print(f"Initial solution cost: {initial_cost:.2f}")
-    print(f"Final solution cost: {final_cost:.2f}")
-    print(f"Total improvement: {total_improvement:.2f}%")
+    # 安全的成本差异计算
+    if initial_cost > 0:
+        total_improvement = 100 * (initial_cost - final_cost) / initial_cost
+        print(f"Initial solution cost: {initial_cost:.2f}")
+        print(f"Final solution cost: {final_cost:.2f}")
+        print(f"Total improvement: {total_improvement:.2f}%")
+    else:
+        print(f"Initial solution cost: {initial_cost:.2f}")
+        print(f"Final solution cost: {final_cost:.2f}")
+        print(f"WARNING: Initial cost is 0 or very close to 0, cannot compute improvement percentage")
+        if final_cost > 0:
+            print(f"  Absolute cost change: {initial_cost - final_cost:.2f}")
+
+        # 诊断初始解问题
+        print(f"\n[DIAGNOSTIC] Initial solution details:")
+        print(f"  Number of routes: {len(initial_solution.routes)}")
+        print(f"  Number of customers routed: {sum(len(route) for route in initial_solution.routes)}")
+        print(f"  Route details:")
+        for idx, route in enumerate(initial_solution.routes[:5]):  # 显示前5条路线
+            route_cost = CvrpState.route_cost(route, data)
+            print(f"    Route {idx}: {len(route)} customers, cost={route_cost:.2f}")
+        if len(initial_solution.routes) > 5:
+            print(f"    ... and {len(initial_solution.routes) - 5} more routes")
 
     if use_bks and bks is not None:
-        gap_initial = 100 * (initial_cost - bks.cost) / bks.cost
-        gap_final = 100 * (final_cost - bks.cost) / bks.cost
-        print(f"\nBest known solution: {bks.cost:.2f}")
-        print(f"Initial gap: {gap_initial:.2f}%")
-        print(f"Final gap: {gap_final:.2f}%")
+        if initial_cost > 0:
+            gap_initial = 100 * (initial_cost - bks.cost) / bks.cost
+            gap_final = 100 * (final_cost - bks.cost) / bks.cost
+            print(f"\nBest known solution: {bks.cost:.2f}")
+            print(f"Initial gap: {gap_initial:.2f}%")
+            print(f"Final gap: {gap_final:.2f}%")
+        else:
+            print(f"\nBest known solution: {bks.cost:.2f}")
+            print(f"Initial cost is invalid, gap comparison skipped")
 
     sys.stdout.flush()
 
