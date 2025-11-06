@@ -1,0 +1,118 @@
+================================================================================
+ALNS算子性能分析报告
+================================================================================
+生成时间: 2025-11-04 23:01:43
+总迭代次数: 16000
+
+
+================================================================================
+1. DESTROY算子性能分析
+================================================================================
+
+           Operator  Selections  Best  Better  Accepted  Rejected  Avg Score
+     (All Destroys)        8000    55     251       276      7418   0.363250
+time_window_removal        1471    20      90        88      1273   0.705642
+     demand_removal        1378    13      68        78      1219   0.539187
+      mixed_removal        1321    10      35        37      1239   0.349735
+     random_removal        1318     9      12        32      1265   0.240516
+    cluster_removal        1293     2      30        23      1238   0.172467
+     string_removal        1219     1      16        18      1184   0.100902
+
+关键发现:
+  • 最高效算子: (All Destroys) (总分: 2906)
+  • 最高Best率: time_window_removal (1.4%)
+
+
+================================================================================
+2. REPAIR算子性能分析
+================================================================================
+
+          Operator  Selections  Best  Better  Accepted  Rejected  Avg Score
+     (All Repairs)        8000    55     251       276      7418   0.363250
+time_window_repair        1813    32     142       130      1509   0.904578
+     hybrid_repair        1625    13      78        78      1456   0.488000
+     demand_repair        1525     7      20        53      1445   0.215082
+ sequential_repair        1554     2      10        10      1532   0.070785
+     greedy_repair        1483     1       1         5      1476   0.023601
+
+关键发现:
+  • 最高效算子: (All Repairs) (总分: 2906)
+  • 最高Best率: time_window_repair (1.8%)
+
+
+================================================================================
+3. 自适应权重分析
+================================================================================
+
+Destroy算子权重:
+  (All Destroys)                   50.00%
+  time_window_removal              17.86%
+  demand_removal                   12.78%
+  mixed_removal                     7.95%
+  random_removal                    5.45%
+  cluster_removal                   3.84%
+  string_removal                    2.12%
+
+Repair算子权重:
+  (All Repairs)                    50.00%
+  time_window_repair               28.22%
+  hybrid_repair                    13.64%
+  demand_repair                     5.64%
+  sequential_repair                 1.89%
+  greedy_repair                     0.60%
+
+
+================================================================================
+4. Destroy-Repair组合分析
+================================================================================
+
+最佳组合 (按使用频率):
+                      Combination  Count  Success Rate
+(All Destroys)+time_window_repair   1813      9.597352
+     (All Destroys)+hybrid_repair   1625      5.600000
+ (All Destroys)+sequential_repair   1554      0.772201
+     (All Destroys)+demand_repair   1525      1.770492
+     (All Destroys)+greedy_repair   1483      0.134862
+time_window_removal+(All Repairs)   1471      7.477906
+     demand_removal+(All Repairs)   1378      5.878084
+      mixed_removal+(All Repairs)   1321      3.406510
+     random_removal+(All Repairs)   1318      1.593323
+    cluster_removal+(All Repairs)   1293      2.474865
+
+
+最佳组合 (按成功率):
+                      Combination  Count  Success Rate
+(All Destroys)+time_window_repair   1813      9.597352
+time_window_removal+(All Repairs)   1471      7.477906
+     demand_removal+(All Repairs)   1378      5.878084
+     (All Destroys)+hybrid_repair   1625      5.600000
+      mixed_removal+(All Repairs)   1321      3.406510
+    cluster_removal+(All Repairs)   1293      2.474865
+     (All Destroys)+demand_repair   1525      1.770492
+     random_removal+(All Repairs)   1318      1.593323
+     string_removal+(All Repairs)   1219      1.394586
+ (All Destroys)+sequential_repair   1554      0.772201
+
+
+================================================================================
+5. 算法效率分析
+================================================================================
+
+整体统计:
+  总迭代次数:                16000
+  BEST解:                     110 (  0.69%)
+  BETTER解:                   502 (  3.14%)
+  ACCEPTED解:                 552 (  3.45%)
+  REJECTED解:               14836 ( 92.72%)
+  总成功率:               7.28%
+
+
+================================================================================
+6. 算法改进建议
+================================================================================
+
+建议:
+  1. 优先选择高成功率的算子组合进行下一步优化
+  2. 重点关注表现最佳的算子组合
+  3. 考虑调整弱性能算子的参数或改进实现
+  4. 通过ALNS的自适应学习，高效算子的权重会自动增加

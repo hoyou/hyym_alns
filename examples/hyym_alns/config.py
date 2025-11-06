@@ -4,8 +4,8 @@ Configuration file for two-stage ALNS routing optimization
 """
 
 # Problem instance configuration
-INSTANCE_PATH = "../data/instances/XML100_1111_02.vrp"
-# INSTANCE_PATH = "../data/genData/XML1000_1111_02.vrp"
+# INSTANCE_PATH = "../data/instances/XML100_1111_02.vrp"
+INSTANCE_PATH = "../data/genData/XML1000_1111_02.vrp"
 SOLUTION_PATH = "../data/solutions/XML100_1111_01.sol"
 
 # Output configuration
@@ -35,7 +35,7 @@ SEED = 42
 NUM_ITERATIONS_STAGE1 = 50
 
 # Stage 2 ALNS iterations per cluster (intra-cluster routing)
-NUM_ITERATIONS_STAGE2 = 400
+NUM_ITERATIONS_STAGE2 = 800
 
 
 
