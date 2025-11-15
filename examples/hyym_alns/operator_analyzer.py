@@ -253,6 +253,247 @@ class OperatorAnalyzer:
         return pd.DataFrame(combination_data).sort_values('Count', ascending=False)
 
 
+def plot_operator_performance_by_type(analyzer, output_dir='output'):
+    """
+    将算子性能分析按类型分别生成独立的PNG图像
+
+    Parameters:
+        analyzer: OperatorAnalyzer实例
+        output_dir: 输出目录
+    """
+    destroy_df, repair_df = analyzer.compute_statistics()
+
+    # Handle case when no operator data is available
+    if destroy_df.empty or repair_df.empty:
+        print("⚠ Warning: No operator performance data available. Skipping operator performance visualization.")
+        return None
+
+    # ============= 1. Selection Frequency (Destroy & Repair) =============
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+
+    # Destroy算子选择频率
+    colors_destroy = plt.cm.Set3(np.linspace(0, 1, len(destroy_df)))
+    bars = ax1.barh(destroy_df['Operator'], destroy_df['Selections'], color=colors_destroy,
+                    edgecolor='black', linewidth=1.5)
+    ax1.set_xlabel('Selection Count', fontweight='bold', fontsize=10)
+    ax1.set_title('Destroy Operators - Selection Frequency', fontweight='bold', fontsize=11)
+    ax1.grid(axis='x', alpha=0.3)
+    for i, (bar, val) in enumerate(zip(bars, destroy_df['Selections'])):
+        ax1.text(val + 5, i, str(int(val)), va='center', fontsize=9, fontweight='bold')
+
+    # Repair算子选择频率
+    colors_repair = plt.cm.Pastel1(np.linspace(0, 1, len(repair_df)))
+    bars = ax2.barh(repair_df['Operator'], repair_df['Selections'], color=colors_repair,
+                    edgecolor='black', linewidth=1.5)
+    ax2.set_xlabel('Selection Count', fontweight='bold', fontsize=10)
+    ax2.set_title('Repair Operators - Selection Frequency', fontweight='bold', fontsize=11)
+    ax2.grid(axis='x', alpha=0.3)
+    for i, (bar, val) in enumerate(zip(bars, repair_df['Selections'])):
+        ax2.text(val + 5, i, str(int(val)), va='center', fontsize=9, fontweight='bold')
+
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/operator_selection_frequency.png', dpi=300, bbox_inches='tight')
+    print(f"✓ Saved: {output_dir}/operator_selection_frequency.png")
+    plt.close()
+
+    # ============= 2. Total Score =============
+    fig, ax = plt.subplots(figsize=(10, 6))
+    destroy_scores = destroy_df.sort_values('Total Score', ascending=True)
+    bars = ax.barh(destroy_scores['Operator'], destroy_scores['Total Score'],
+                   color='#FF6B6B', edgecolor='darkred', linewidth=1.5, alpha=0.7)
+    ax.set_xlabel('Total Score', fontweight='bold', fontsize=10)
+    ax.set_title('Destroy Operators - Total Score', fontweight='bold', fontsize=11)
+    ax.grid(axis='x', alpha=0.3)
+    for i, (bar, val) in enumerate(zip(bars, destroy_scores['Total Score'])):
+        ax.text(val + 10, i, f'{val:.0f}', va='center', fontsize=9, fontweight='bold')
+
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/operator_total_score.png', dpi=300, bbox_inches='tight')
+    print(f"✓ Saved: {output_dir}/operator_total_score.png")
+    plt.close()
+
+    # ============= 3. Success Rate (Destroy & Repair) =============
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+
+    # Destroy Success Rate
+    destroy_df['Success Rate'] = 100 * (destroy_df['Best'] + destroy_df['Better']) / destroy_df['Selections']
+    destroy_df_sorted = destroy_df.sort_values('Success Rate', ascending=True)
+    colors = ['#2ecc71' if x > 50 else '#e74c3c' for x in destroy_df_sorted['Success Rate']]
+    ax1.barh(destroy_df_sorted['Operator'], destroy_df_sorted['Success Rate'], color=colors,
+             edgecolor='black', linewidth=1.5)
+    ax1.axvline(x=50, color='red', linestyle='--', linewidth=2, label='50% threshold')
+    ax1.set_xlabel('Success Rate (%)', fontweight='bold', fontsize=10)
+    ax1.set_title('Destroy Operators - Success Rate', fontweight='bold', fontsize=11)
+    ax1.set_xlim(0, 100)
+    ax1.grid(axis='x', alpha=0.3)
+    ax1.legend(fontsize=9)
+
+    # Repair Success Rate
+    repair_df['Success Rate'] = 100 * (repair_df['Best'] + repair_df['Better']) / repair_df['Selections']
+    repair_df_sorted = repair_df.sort_values('Success Rate', ascending=True)
+    colors = ['#2ecc71' if x > 50 else '#e74c3c' for x in repair_df_sorted['Success Rate']]
+    ax2.barh(repair_df_sorted['Operator'], repair_df_sorted['Success Rate'], color=colors,
+             edgecolor='black', linewidth=1.5)
+    ax2.axvline(x=50, color='red', linestyle='--', linewidth=2, label='50% threshold')
+    ax2.set_xlabel('Success Rate (%)', fontweight='bold', fontsize=10)
+    ax2.set_title('Repair Operators - Success Rate', fontweight='bold', fontsize=11)
+    ax2.set_xlim(0, 100)
+    ax2.grid(axis='x', alpha=0.3)
+    ax2.legend(fontsize=9)
+
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/operator_success_rate.png', dpi=300, bbox_inches='tight')
+    print(f"✓ Saved: {output_dir}/operator_success_rate.png")
+    plt.close()
+
+    # ============= 4. Outcome Distribution =============
+    fig, ax = plt.subplots(figsize=(10, 6))
+    destroy_df_plot = destroy_df.sort_values('Total Score', ascending=False).head(8)
+    outcomes = ['Best', 'Better', 'Accepted', 'Rejected']
+    x = np.arange(len(destroy_df_plot))
+    width = 0.6
+
+    bottom = np.zeros(len(destroy_df_plot))
+    colors_outcomes = ['#2ecc71', '#3498db', '#f39c12', '#e74c3c']
+
+    for i, outcome in enumerate(outcomes):
+        values = destroy_df_plot[outcome].values
+        ax.bar(x, values, width, label=outcome, bottom=bottom, color=colors_outcomes[i],
+               edgecolor='black', linewidth=1)
+        bottom += values
+
+    ax.set_ylabel('Count', fontweight='bold', fontsize=10)
+    ax.set_title('Destroy Operators - Outcome Distribution', fontweight='bold', fontsize=11)
+    ax.set_xticks(x)
+    ax.set_xticklabels(destroy_df_plot['Operator'], rotation=45, ha='right', fontsize=9)
+    ax.legend(fontsize=8, loc='upper right')
+    ax.grid(axis='y', alpha=0.3)
+
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/operator_outcome_distribution.png', dpi=300, bbox_inches='tight')
+    print(f"✓ Saved: {output_dir}/operator_outcome_distribution.png")
+    plt.close()
+
+    # ============= 5. Average Score (Destroy & Repair) =============
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+
+    # Destroy平均得分
+    destroy_avg = destroy_df.sort_values('Avg Score', ascending=True)
+    bars = ax1.barh(destroy_avg['Operator'], destroy_avg['Avg Score'],
+                    color='#9B59B6', edgecolor='darkviolet', linewidth=1.5, alpha=0.7)
+    ax1.set_xlabel('Average Score per Selection', fontweight='bold', fontsize=10)
+    ax1.set_title('Destroy Operators - Avg Score', fontweight='bold', fontsize=11)
+    ax1.grid(axis='x', alpha=0.3)
+    for i, (bar, val) in enumerate(zip(bars, destroy_avg['Avg Score'])):
+        ax1.text(val + 0.1, i, f'{val:.2f}', va='center', fontsize=9, fontweight='bold')
+
+    # Repair平均得分
+    repair_avg = repair_df.sort_values('Avg Score', ascending=True)
+    bars = ax2.barh(repair_avg['Operator'], repair_avg['Avg Score'],
+                    color='#1ABC9C', edgecolor='darkcyan', linewidth=1.5, alpha=0.7)
+    ax2.set_xlabel('Average Score per Selection', fontweight='bold', fontsize=10)
+    ax2.set_title('Repair Operators - Avg Score', fontweight='bold', fontsize=11)
+    ax2.grid(axis='x', alpha=0.3)
+    for i, (bar, val) in enumerate(zip(bars, repair_avg['Avg Score'])):
+        ax2.text(val + 0.1, i, f'{val:.2f}', va='center', fontsize=9, fontweight='bold')
+
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/operator_average_score.png', dpi=300, bbox_inches='tight')
+    print(f"✓ Saved: {output_dir}/operator_average_score.png")
+    plt.close()
+
+    # ============= 6. Best Solution Rate =============
+    fig, ax = plt.subplots(figsize=(10, 6))
+    destroy_best_rate = destroy_df.sort_values('Best %', ascending=True)
+    bars = ax.barh(destroy_best_rate['Operator'], destroy_best_rate['Best %'],
+                   color='#E74C3C', edgecolor='darkred', linewidth=1.5, alpha=0.8)
+    ax.set_xlabel('Best Solution Rate (%)', fontweight='bold', fontsize=10)
+    ax.set_title('Destroy Operators - Best Solution %', fontweight='bold', fontsize=11)
+    ax.grid(axis='x', alpha=0.3)
+    for i, (bar, val) in enumerate(zip(bars, destroy_best_rate['Best %'])):
+        ax.text(val + 0.5, i, f'{val:.1f}%', va='center', fontsize=8, fontweight='bold')
+
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/operator_best_solution_rate.png', dpi=300, bbox_inches='tight')
+    print(f"✓ Saved: {output_dir}/operator_best_solution_rate.png")
+    plt.close()
+
+    # ============= 7. Score Evolution =============
+    fig, ax = plt.subplots(figsize=(12, 6))
+
+    # 计算滑动平均
+    window_size = max(1, len(analyzer.iteration_data) // 50)
+    destroy_scores_avg = defaultdict(list)
+
+    for destroy_name in destroy_df['Operator']:
+        destroy_iterations = [
+            d for d in analyzer.iteration_data
+            if d['destroy'] == destroy_name
+        ]
+
+        if destroy_iterations:
+            scores = [d['score'] for d in destroy_iterations]
+            for i in range(0, len(scores), window_size):
+                window_end = min(i + window_size, len(scores))
+                avg_score = np.mean(scores[i:window_end])
+                destroy_scores_avg[destroy_name].append(avg_score)
+
+    # 绘制前3个高分的destroy算子
+    top_3_destroy = destroy_df.nlargest(3, 'Total Score')
+    colors_line = plt.cm.Set2(np.linspace(0, 1, len(top_3_destroy)))
+
+    for (destroy_name, color) in zip(top_3_destroy['Operator'], colors_line):
+        if destroy_name in destroy_scores_avg and len(destroy_scores_avg[destroy_name]) > 0:
+            ax.plot(range(len(destroy_scores_avg[destroy_name])),
+                    destroy_scores_avg[destroy_name],
+                    marker='o', linewidth=2, markersize=4,
+                    label=destroy_name, color=color, alpha=0.7)
+
+    ax.set_xlabel('Iteration Window', fontweight='bold', fontsize=10)
+    ax.set_ylabel('Average Score', fontweight='bold', fontsize=10)
+    ax.set_title('Top 3 Destroy Operators - Score Evolution Over Time', fontweight='bold', fontsize=11)
+    ax.legend(fontsize=9, loc='best')
+    ax.grid(True, alpha=0.3)
+
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/operator_score_evolution.png', dpi=300, bbox_inches='tight')
+    print(f"✓ Saved: {output_dir}/operator_score_evolution.png")
+    plt.close()
+
+    # ============= 8. Adaptive Weights =============
+    fig, ax = plt.subplots(figsize=(10, 8))
+
+    destroy_weights, repair_weights = analyzer.get_algorithm_weights()
+    destroy_names = list(destroy_weights.keys())
+    destroy_weight_values = list(destroy_weights.values())
+
+    colors_pie = plt.cm.Set3(np.linspace(0, 1, len(destroy_names)))
+    wedges, texts, autotexts = ax.pie(destroy_weight_values, labels=destroy_names,
+                                      autopct='%1.1f%%', colors=colors_pie,
+                                      startangle=90, textprops={'fontsize': 8})
+
+    for autotext in autotexts:
+        autotext.set_color('black')
+        autotext.set_fontweight('bold')
+
+    ax.set_title('Destroy Operators - Adaptive Weights', fontweight='bold', fontsize=11)
+
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/operator_adaptive_weights.png', dpi=300, bbox_inches='tight')
+    print(f"✓ Saved: {output_dir}/operator_adaptive_weights.png")
+    plt.close()
+
+    print(f"\n✓ All operator performance analysis images saved to: {output_dir}/")
+    print(f"  Generated {8} separate PNG files:")
+    print(f"    1. operator_selection_frequency.png")
+    print(f"    2. operator_total_score.png")
+    print(f"    3. operator_success_rate.png")
+    print(f"    4. operator_outcome_distribution.png")
+    print(f"    5. operator_average_score.png")
+    print(f"    6. operator_best_solution_rate.png")
+    print(f"    7. operator_score_evolution.png")
+    print(f"    8. operator_adaptive_weights.png")
+
 def plot_operator_performance(analyzer, output_dir='output'):
     """
     绘制算子性能分析图表

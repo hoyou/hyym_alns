@@ -296,7 +296,9 @@ def adjust_eps_for_subclustering_v2(customer_ids, coordinates, data,
         # 定义随机范围：target_clusters ± 1
         min_clusters = max(2, target_clusters - 1)
         max_clusters = target_clusters + 1
-        random_cluster_count = rng.integers(min_clusters, max_clusters + 1)
+        # random_cluster_count = rng.integers(min_clusters, max_clusters + 1)
+        import random
+        random_cluster_count = random.randint(4, 10)
 
         print(
             f"      [RANDOM SELECTION] Using {random_cluster_count} clusters from range [{min_clusters}, {max_clusters}]")

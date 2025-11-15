@@ -86,6 +86,7 @@ def test_on_best_is_called():
     select = RouletteWheel([1, 1, 1, 1], 0.5, 1, 1)
     result = alns.iterate(VarObj(10), select, HillClimbing(), MaxIterations(1))
 
+
     assert_equal(result.best_state.objective(), 1)
 
 

@@ -5,13 +5,15 @@ Configuration file for two-stage ALNS routing optimization
 
 # Problem instance configuration
 # INSTANCE_PATH = "../data/instances/XML100_1111_02.vrp"
-INSTANCE_PATH = "../data/genData/XML1000_1111_02.vrp"
+INSTANCE_PATH = "../data/genData/XML3000_1111_02.vrp"
 SOLUTION_PATH = "../data/solutions/XML100_1111_01.sol"
 
 # Output configuration
 OUTPUT_DIR = "output"
-PLOT_INITIAL_SOLUTION = True
+PLOT_INITIAL_SOLUTION = False
 PLOT_BEST_SOLUTION = True
+
+ENABLE_ALGORITHM_COMPARISON = True
 
 # Save paths
 SAVE_INITIAL_SOLUTION_PATH = f"{OUTPUT_DIR}/initial_solution.png"
@@ -53,7 +55,7 @@ MAX_STRING_SIZE = 12
 USE_KMEANS_DBSCAN_INIT = True  # True: K-means++/DBSCAN聚类; False: 传统最近邻
 
 # 第一阶段: K-means++聚类参数
-N_CLUSTERS_STAGE1 = 10  # 第一阶段聚类数量 (None: 自动计算为sqrt(客户数))
+N_CLUSTERS_STAGE1 = 15  # 第一阶段聚类数量 (None: 自动计算为sqrt(客户数))
 
 # 第二阶段: DBSCAN聚类参数
 DBSCAN_EPS = None  # DBSCAN邻域半径 (None: 自动计算)
